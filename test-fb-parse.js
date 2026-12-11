@@ -100,6 +100,25 @@ BS.parseForm(GEORGE).then(function (r) {
     });
   });
 }).then(function () {
+  /* T8：v1.28.3 phone 标签 + 空格分组号码 → wa 回填（Phil 实测 WhatsApp 联系资料页 +231 77 771 1184） */
+  return BS.parseForm("name: Oumar\nphone: +231 77 771 1184").then(function (r8) {
+    assert.equal(r8.f.name, "Oumar", "T8 name: " + r8.f.name);
+    assert.equal(r8.f.wa, "+231 77 771 1184", "T8 phone 标签分组号码回填 wa: " + r8.f.wa);
+    console.log("T8 规则路径(phone 标签分组号码→wa) PASS");
+
+    /* T9：分组号码裸行（资料页形态，文本含冒号走标签分支）→ findPhonePlus 兜底 */
+    return BS.parseForm("Contact info: profile\n+231 77 771 1184\n~oumaru9kannéh").then(function (r9) {
+      assert.equal(r9.f.wa, "+231 77 771 1184", "T9 裸行分组号码兜底: " + r9.f.wa);
+      console.log("T9 规则路径(分组号码裸行兜底) PASS");
+
+      /* T10：无空格 + 号码回归 + number/号码 标签 */
+      return BS.parseForm("name: x\nnumber: +231777711184").then(function (r10) {
+        assert.equal(r10.f.wa, "+231777711184", "T10 number 标签+无空格号码: " + r10.f.wa);
+        console.log("T10 规则路径(number 标签·无空格回归) PASS");
+      });
+    });
+  });
+}).then(function () {
   console.log("ALL PASS");
 }).catch(function (e) {
   console.error("FAIL:", e.message);

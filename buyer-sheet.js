@@ -72,7 +72,7 @@
     ["country", /^\s*(?:country|nation|国家|地区)\s*\??\s*[:：]\s*(.+)$/i],
     ["email", /^\s*(?:work\s*email|e-?mail|email|邮箱|邮件)\s*\??\s*[:：]\s*(.+)$/i],
     ["qty", /^\s*.*?(?:quantity|qty|数量)\s*\??\s*[:：]\s*(.+)$/i],
-    ["phone", /^\s*(?:phone\s*number|phone|mobile|tel(?:ephone)?|电话|手机)\s*\??\s*[:：]\s*(.+)$/i],
+    ["phone", /^\s*(?:phone\s*number|phone|mobile|tel(?:ephone)?|number|号码|电话|手机)\s*\??\s*[:：]\s*(.+)$/i],
     ["budget", /^\s*(?:budget|预算)\s*\??\s*[:：]\s*(.+)$/i],
     ["product", /^\s*.*?(?:product|interested\s*in|looking\s*for|需求|意向产品|感兴趣|采购)(?:\s+[^:：]{1,30})?\s*\??\s*[:：]\s*(.+)$/i]
   ];
@@ -117,6 +117,19 @@
     if (!f.name && !HEADER_WORDS.test(tok) && /^[\p{L}][\p{L}\s.'’-]{0,39}$/u.test(tok)) { assignRule(f, "name", tok); return; }
     if (extra.length < 6) extra.push({ k: tok.slice(0, 8), v: tok.slice(0, 160) });
   }
+  /* v1.28.3（Phil 实测 WhatsApp 联系资料页「+231 77 771 1184」识别不出号码）：
+     旧兜底正则要求国家码后 6+ 位连续数字，分组号码整段没有 8 位连续数字 → 漏。
+     现按分组匹配 + 号开头的号码，位数闸门 8–15 防误判；只认 + 前缀，避免把 id/时间戳当号码 */
+  function findPhonePlus(text) {
+    var t = String(text).replace(/[a-z0-9._%+-]+@[a-z0-9.-]+/gi, " ");
+    var ms = t.match(/\+\d{1,3}(?:[\s\-.]\d{1,6}){1,8}|\+\d{7,14}/g) || [];
+    for (var i = 0; i < ms.length; i++) {
+      var digits = (ms[i].match(/\d/g) || []).length;
+      if (digits >= 8 && digits <= 15) return clean(ms[i]);
+    }
+    return "";
+  }
+
   function ruleParse(text) {
     var f = { name: "", country: "", company: "", wa: "", phone: "", product: "", qty: "", email: "", budget: "", lang: "" };
     var extra = [];
@@ -153,12 +166,20 @@
         }
       }
     }
-    /* 无标签电话：找独立号码（先剥邮箱防误判） */
+    /* 无标签电话：找独立号码（先剥邮箱防误判）。v1.28.3 起 + 号号码走 findPhonePlus（支持空格分组），
+       纯数字串保留旧 \b\d{8,14}\b 次级兜底 */
     if (!f.wa && !f.phone) {
       var t = String(text).replace(/[a-z0-9._%+-]+@[a-z0-9.-]+/gi, " ");
-      var pm = t.match(/\+\d{1,3}[\s-]?\d{6,14}|\b\d{8,14}\b/);
-      if (pm) f.wa = clean(pm[0]);
+      var plus = findPhonePlus(t);
+      if (plus) f.wa = plus;
+      else {
+        var pm = t.match(/\b\d{8,14}\b/);
+        if (pm) f.wa = clean(pm[0]);
+      }
     }
+    /* v1.28.3：phone 标签命中但 wa 空 → 回填（对齐 buildResult 的 wa||phone）。
+       此前 fillFields 只映射 f.wa，"phone: +231 77 771 1184" 这种识别结果在表单里静默丢失 */
+    if (!f.wa && f.phone) f.wa = f.phone;
     f.country = normCountry(f.country);
     return { f: f, ctx: mergeCtx(f, extra) };
   }
@@ -268,6 +289,12 @@
           /* 模型有时把表单内容写进摘要：摘要拼回规则再试一次 */
           var r3 = ruleParse(j.summary + "\n" + text);
           if (r3.f.name || r3.f.wa || r3.f.email || r3.f.company || r3.f.country) r2 = r3;
+        }
+        /* v1.28.3（Phil 实测 WhatsApp 联系资料页截图）：模型有时把号码放在 fields/convo/summary
+           之外的自由文本里——最后兜底扫一遍原始响应的 + 号号码，只补 wa，不猜其他字段 */
+        if (!r2.f.wa && !r2.f.phone) {
+          var plusRescue = findPhonePlus(JSON.stringify(j));
+          if (plusRescue) r2.f.wa = plusRescue;
         }
         if (!(r2.f.name || r2.f.wa || r2.f.email || r2.f.company || r2.f.country || r2.f.product)) {
           throw new Error("图片里没识别出客户字段（请确认为表单截图，或改用粘贴文字）");
