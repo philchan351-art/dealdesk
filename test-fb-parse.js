@@ -115,6 +115,14 @@ BS.parseForm(GEORGE).then(function (r) {
       return BS.parseForm("name: x\nnumber: +231777711184").then(function (r10) {
         assert.equal(r10.f.wa, "+231777711184", "T10 number 标签+无空格号码: " + r10.f.wa);
         console.log("T10 规则路径(number 标签·无空格回归) PASS");
+
+        /* T11：v1.28.4 WhatsApp 资料页整页形态（FC 补丁后模型按资料页分支收录：电话+用户名）
+           Phil 实测「号码识别出来了，文字识别不出来」——用户名是资料页上唯一姓名类文字，须映射进 name */
+        return BS.parseForm("电话: +231 77 771 1184\n用户名: ~oumaru9kannéh").then(function (r11) {
+          assert.equal(r11.f.wa, "+231 77 771 1184", "T11 wa: " + r11.f.wa);
+          assert.equal(r11.f.name, "~oumaru9kannéh", "T11 用户名→name: " + r11.f.name);
+          console.log("T11 规则路径(资料页·用户名映射姓名) PASS");
+        });
       });
     });
   });

@@ -67,7 +67,7 @@
   /* 规则路径：逐行匹配已知标签（兼容 FB "问题?: 答案" 长标签与 CSV 头+数据行） */
   var RULES = [
     ["wa", /^\s*(?:whatsapp|wa)\s*(?:number|no\.?|号码?)?\s*\??\s*[:：]\s*(.+)$/i],
-    ["name", /^\s*(?:full\s*name|name|姓名|名字|客户姓名)\s*\??\s*[:：]\s*(.+)$/i],
+    ["name", /^\s*(?:full\s*name|name|username|用户名|姓名|名字|客户姓名)\s*\??\s*[:：]\s*(.+)$/i],
     ["company", /^\s*(?:company\s*(?:name|no\.?)?|公司|企业名称)\s*\??\s*[:：]\s*(.+)$/i],
     ["country", /^\s*(?:country|nation|国家|地区)\s*\??\s*[:：]\s*(.+)$/i],
     ["email", /^\s*(?:work\s*email|e-?mail|email|邮箱|邮件)\s*\??\s*[:：]\s*(.+)$/i],
