@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>谈单舱 · WhatsApp 只读助手</title>
+<link rel="stylesheet" href="sidepanel.css"/>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-brand">
+      <span class="badge">TD</span>
+      <div>
+        <h1>谈单舱 · 只读助手</h1>
+        <p>只读当前窗口 · 人工复制发送 · 0 封号风险</p>
+      </div>
+    </div>
+    <button id="btnLogout" class="btn-ghost" type="button" hidden>退出</button>
+  </header>
+
+  <!-- 登录视图 -->
+  <section id="viewLogin" class="card" hidden>
+    <h2>登录谈单舱账号</h2>
+    <p class="sub">复用你的谈单舱账号与云端团队资料库</p>
+    <form id="loginForm">
+      <label class="lbl" for="inpName">账号姓名</label>
+      <input id="inpName" class="inp" type="text" autocomplete="username" placeholder="如 Cherry / Phil"/>
+      <label class="lbl" for="inpPass">密码</label>
+      <input id="inpPass" class="inp" type="password" autocomplete="current-password" placeholder="你的登录密码"/>
+      <details class="adv">
+        <summary>云服务地址（已预填）</summary>
+        <input id="inpProxy" class="inp" type="url" value="https://dealdes-clnhfkexse.cn-hangzhou.fcapp.run"/>
+      </details>
+      <button id="btnLogin" class="btn-primary" type="submit">登录</button>
+      <div id="loginErr" class="err"></div>
+    </form>
+  </section>
+
+  <!-- 工作台视图 -->
+  <main id="viewMain" hidden>
+    <div class="bar">
+      <div class="bar-row">
+        <select id="selScope" class="sel" title="产品线">
+          <option value="suitcase">电动行李箱</option>
+          <option value="fabric">功能性面料</option>
+          <option value="pet">宠物用品</option>
+          <option value="all">通用</option>
+        </select>
+        <select id="selLang" class="sel" title="目标回复语言">
+          <option value="英语">英语 (EN)</option>
+          <option value="西班牙语">西班牙语 (ES)</option>
+          <option value="法语">法语 (FR)</option>
+          <option value="德语">德语 (DE)</option>
+          <option value="葡萄牙语">葡萄牙语 (PT)</option>
+          <option value="阿拉伯语">阿拉伯语 (AR)</option>
+          <option value="俄语">俄语 (RU)</option>
+          <option value="日语">日语 (JA)</option>
+          <option value="韩语">韩语 (KO)</option>
+          <option value="意大利语">意大利语 (IT)</option>
+          <option value="土耳其语">土耳其语 (TR)</option>
+          <option value="中文">中文 (ZH)</option>
+        </select>
+      </div>
+      <button id="btnRead" class="btn-primary" type="button">🔄 读取当前 WhatsApp 对话</button>
+      <div id="contactMeta" class="meta">打开 WhatsApp Web 任意客户对话后，点上方按钮读取</div>
+    </div>
+
+    <!-- 已读消息预览 -->
+    <section id="secMsgs" class="card" hidden>
+      <div class="sec-h">
+        <b>最近对话（<span id="msgCount">0</span> 条）</b>
+        <button id="btnTranslate" class="btn-sm" type="button">🌐 翻译客户最新消息</button>
+      </div>
+      <div id="msgList" class="msg-list"></div>
+      <div id="zhBox" class="zh-box" hidden></div>
+    </section>
+
+    <!-- 中文意图扩充 -->
+    <section class="card">
+      <div class="sec-h"><b>✍️ 中文大白话 → 专业外语回复</b></div>
+      <textarea id="inpIntent" class="ta" rows="2" placeholder="输入你想回的意思，如：100台222美元，93.6Wh可拆电池可登机，先拿样236美元"></textarea>
+      <div class="row-actions">
+        <button id="btnExpand" class="btn-sec" type="button">✨ 扩充并翻译</button>
+        <button id="btnSuggest" class="btn-primary flex1" type="button">✦ AI 参谋出 3 条建议</button>
+      </div>
+    </section>
+
+    <!-- AI 建议结果区 -->
+    <section id="secOut" class="card" hidden>
+      <div class="sec-h">
+        <b id="outTitle">AI 回复建议</b>
+        <span id="outStatus" class="tag"></span>
+      </div>
+      <div id="outList" class="out-list"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+</div>
+<script src="sidepanel.js"></script>
+</body>
+</html>

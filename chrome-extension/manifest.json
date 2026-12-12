@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "谈单舱 · WhatsApp 只读助手",
+  "version": "1.0.0",
+  "description": "纯只读 Chrome 侧边栏：在 WhatsApp Web 旁读取当前对话、一键翻译与 AI 出招，人工复制发送，零封号风险。",
+  "permissions": [
+    "sidePanel",
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://web.whatsapp.com/*",
+    "https://*.fcapp.run/*"
+  ],
+  "action": {
+    "default_title": "打开谈单舱侧边栏"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
