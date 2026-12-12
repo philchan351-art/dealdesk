@@ -44,12 +44,12 @@
         function card(b) {
           var g = U.grade(b.intent);
           var oc = b.outcome ? '<span class="b-outcome ' + (b.outcome.status === "won" ? "won" : "lost") + '">' + (b.outcome.status === "won" ? "已成交" : "已流失") + "</span>" : "";
-          return '<div class="bcard card' + (b.unread ? " unread" : "") + '" data-id="' + b.id + '">' +
+          return '<div class="bcard card' + (b.unread ? " unread" : "") + '" data-id="' + escHtml(b.id) + '">' +
             U.avatar(b) +
             '<div class="bmid">' +
              '<div class="bmid-top"><b>' + escHtml(b.name) + "</b>" + (b.country ? ' <span class="b-country">' + escHtml(b.country) + "</span>" : "") + oc + '<span class="intent intent-' + g + '" data-bid="' + escHtml(b.id) + '" title="点一下看最近一次升降依据"><b>' + g + "</b>" + b.intent + intentArrow(b) + "</span></div>" +
             '<div class="bmid-sub">' + escHtml(b.product) + " · " + escHtml(b.qty) + (b.tags && b.tags.length ? " · " + escHtml(b.tags[0]) : "") + "</div>" +
-            '<div class="bmid-meta"><span class="stage-tag">' + Mock.STAGES[b.stage] + '</span><span class="wa-badge">WhatsApp</span><span>' + escHtml(b.lastActive) + '</span></div>' +
+            '<div class="bmid-meta"><span class="stage-tag">' + escHtml(Mock.STAGES[b.stage] || "—") + '</span><span class="wa-badge">WhatsApp</span><span>' + escHtml(b.lastActive) + '</span></div>' +
             "</div>" +
             /* 2026-10-23（Phil「没有给他放到成交」）：列表卡片一键 ✓ 标成交——付款发生在 App 之外
                （银行短信/ACH 通知/内部同步）的单，不进客户页也能一条不落；标错去客户页清除 */
@@ -74,7 +74,13 @@
         return 2;
       }
 
-      function draw() {
+      function updateTopSub() {
+        var sub = root.querySelector(".tb-sub");
+        if (sub) sub.textContent = U.visibleBuyers().length + " 位活跃买家 · " + U.unreadTotal() + " 条未读消息";
+      }
+
+      function draw(noAnim) {
+        if (noAnim && listEl) listEl.classList.remove("stagger");
         var q = state.q ? state.q.toLowerCase() : "";
         var arr = U.visibleBuyers().filter(function (b) {
           if (state.k === "unread") return waitingFor(b);
@@ -83,7 +89,7 @@
         });
         if (q) {
           arr = arr.filter(function (b) {
-            return (b.name + b.company + b.product + b.country).toLowerCase().indexOf(q) !== -1;
+            return [b.name, b.company, b.product, b.country].filter(Boolean).join(" ").toLowerCase().indexOf(q) !== -1;
           });
         }
         /* 2026-10-21（Phil）：自然顺序=对话时间先后（最近活跃在前）；搜索时先按命中层级，层内仍按对话时间 */
@@ -95,57 +101,73 @@
           /* P0：updatedAt 统一 ISO 字符串后不能数值相减（得 NaN），用 Date.parse */
           return (Date.parse(y.updatedAt || 0) || 0) - (Date.parse(x.updatedAt || 0) || 0);
         });
-         listEl.innerHTML = arr.length ? arr.map(card).join("") : '<div class="empty">没有匹配的买家</div>';
-         listEl.querySelectorAll(".bcard").forEach(function (el) {
-           el.addEventListener("click", function () { App.go("buyer", el.dataset.id); });
-         });
-         /* P2：点意向徽章 → 看最近一次升降的一句依据 */
-         listEl.querySelectorAll(".intent").forEach(function (el) {
-           el.addEventListener("click", function (ev) {
-             ev.stopPropagation();
-             var bb = Mock.getBuyer(el.dataset.bid);
-             var lg = bb && bb.intentLog && bb.intentLog.length ? bb.intentLog[bb.intentLog.length - 1] : null;
-             if (!lg) { App.toast("还没有意向变化记录——记一条客户回复后，AI 会自动升降并给依据"); return; }
-             App.toast("意向 " + lg.from + "→" + lg.to + (lg.d >= 0 ? " +" : " ") + lg.d + " · " + (lg.r || "客户消息信号"));
-           });
-         });
-        listEl.querySelectorAll('[data-act="del"]').forEach(function (btn) {
-          btn.addEventListener("click", function (ev) {
-            ev.stopPropagation();
-            if (!confirm("删除客户「" + btn.dataset.name + "」？删除会同步到云端，不可恢复。")) return;
-            if (window.Store) Store.removeBuyer(btn.dataset.id);
-            App.toast("已删除");
-            App.refresh();
-          });
-        });
-        /* 2026-10-23：列表一键 ✓ 标成交（走 Store.markWon 统一入口：stage→5 + 留痕 + 计入本月成交） */
-        listEl.querySelectorAll('[data-act="qw"]').forEach(function (btn) {
-          btn.addEventListener("click", function (ev) {
-            ev.stopPropagation();
-            if (!confirm("把「" + btn.dataset.name + "」标记为已成交？\n计入本月成交并移出进行中；标错了去客户页点\"清除标记\"。")) return;
-            if (window.Store && Store.markWon) Store.markWon(btn.dataset.id, "list");
-            App.toast("已记录成交 · 计入本月成交");
-            App.refresh();
-          });
-        });
+        listEl.innerHTML = arr.length ? arr.map(card).join("") : '<div class="empty">没有匹配的买家</div>';
       }
 
-      /* 2026-10-22（「客户进不去了」防御）：空值守卫——元素缺失不能崩 init（崩了后面所有绑定都死，按钮全变死按钮） */
-      var bsInp = root.querySelector("#buyerSearch");
-      if (bsInp) bsInp.addEventListener("input", function (e) {
-        state.q = e.target.value.trim();
-        draw();
+      /* 事件委托：避免每次搜索重建卡片时重复绑定 4 组监听器 */
+      if (listEl) listEl.addEventListener("click", function (ev) {
+        var delBtn = ev.target.closest('[data-act="del"]');
+        if (delBtn) {
+          ev.stopPropagation();
+          if (!confirm("删除客户「" + delBtn.dataset.name + "」？删除会同步到云端，不可恢复。")) return;
+          if (window.Store) Store.removeBuyer(delBtn.dataset.id);
+          App.toast("已删除");
+          updateTopSub();
+          draw(true);
+          return;
+        }
+        var qwBtn = ev.target.closest('[data-act="qw"]');
+        if (qwBtn) {
+          ev.stopPropagation();
+          if (!confirm("把「" + qwBtn.dataset.name + "」标记为已成交？\n计入本月成交并移出进行中；标错了去客户页点\"清除标记\"。")) return;
+          if (window.Store && Store.markWon) Store.markWon(qwBtn.dataset.id, "list");
+          App.toast("已记录成交 · 计入本月成交");
+          updateTopSub();
+          draw(true);
+          return;
+        }
+        var intentEl = ev.target.closest(".intent");
+        if (intentEl && intentEl.dataset.bid) {
+          ev.stopPropagation();
+          var bb = Mock.getBuyer(intentEl.dataset.bid);
+          var lg = bb && bb.intentLog && bb.intentLog.length ? bb.intentLog[bb.intentLog.length - 1] : null;
+          if (!lg) { App.toast("还没有意向变化记录——记一条客户回复后，AI 会自动升降并给依据"); return; }
+          App.toast("意向 " + lg.from + "→" + lg.to + (lg.d >= 0 ? " +" : " ") + lg.d + " · " + (lg.r || "客户消息信号"));
+          return;
+        }
+        var cardEl = ev.target.closest(".bcard");
+        if (cardEl && cardEl.dataset.id) {
+          App.go("buyer", cardEl.dataset.id);
+        }
       });
+
+      /* 2026-10-22（「客户进不去了」防御）：空值守卫 + 防抖 + 中文输入法组合态防抖 */
+      var bsInp = root.querySelector("#buyerSearch");
+      var searchT = null, composing = false;
+      if (bsInp) {
+        bsInp.addEventListener("compositionstart", function () { composing = true; });
+        bsInp.addEventListener("compositionend", function (e) {
+          composing = false;
+          state.q = e.target.value.trim();
+          draw(true);
+        });
+        bsInp.addEventListener("input", function (e) {
+          if (composing) return;
+          var val = e.target.value.trim();
+          clearTimeout(searchT);
+          searchT = setTimeout(function () { state.q = val; draw(true); }, 140);
+        });
+      }
       root.querySelectorAll("#intentChips .chip").forEach(function (ch) {
         ch.addEventListener("click", function () {
           root.querySelectorAll("#intentChips .chip").forEach(function (c) { c.classList.remove("active"); });
           ch.classList.add("active");
           state.k = ch.dataset.k;
-          draw();
+          draw(true);
         });
       });
 
-      draw();
+      draw(false);
     }
   };
 })();

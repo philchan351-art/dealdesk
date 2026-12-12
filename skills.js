@@ -143,9 +143,10 @@
        关键词命中（sample/moq/账期）在各域都可能出现，越靠后判越容易漏 */
     if (window.DealDomain && DealDomain.current() && !DealDomain.skillSet()) return null;
 
-    var low = lastBuyer(b).toLowerCase();
+    var rawMsg = lastBuyer(b);
+    var low = rawMsg.toLowerCase();
     if (has(low, ["proforma", " send the pi", "send me the pi", "lets proceed", "let's proceed", "place the order", "confirm the order", "we'll take", "we will take", "下订单", "发pi", "付定金", "proceed"])) return "close";
-    if (window.KB && KB.hasCertWord(low)) return "cert";
+    if (window.KB && KB.hasCertWord(rawMsg)) return "cert";
     if (has(low, ["moq", "trial order", "test with", "small order", "small quantity", "试单", "小批量"])) return "moq";
     if (has(low, ["payment terms", "open account", " oa", "o/a", "60 days", "90 days", "credit term", "l/c", "letter of credit", "账期", "赊销", "信用证"])) return "payment";
     if (has(low, ["sample", "寄样", "打样"])) return "sample";

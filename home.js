@@ -187,14 +187,24 @@
     },
 
     init: function (param, root) {
+      var skipAnim = !!(window.DDNav && window.DDNav.same);
+      if (skipAnim) {
+        root.querySelectorAll(".stagger").forEach(function (el) { el.classList.remove("stagger"); });
+      }
       root.querySelectorAll("[data-count]").forEach(function (el) {
-        U.countUp(el, Number(el.dataset.count), { prefix: el.dataset.prefix || "", suffix: el.dataset.suffix || "" });
+        var val = Number(el.dataset.count) || 0;
+        if (skipAnim) {
+          el.textContent = (el.dataset.prefix || "") + val.toLocaleString("en-US") + (el.dataset.suffix || "");
+        } else {
+          U.countUp(el, val, { prefix: el.dataset.prefix || "", suffix: el.dataset.suffix || "" });
+        }
       });
       root.querySelectorAll(".row-item[data-id]").forEach(function (el) {
         el.addEventListener("click", function () { App.go("buyer", el.dataset.id); });
       });
-      var more = root.querySelector('[data-act="goto-followup"]');
-      if (more) more.addEventListener("click", function () { App.go("followup"); });
+      root.querySelectorAll('[data-act="goto-followup"]').forEach(function (el) {
+        el.addEventListener("click", function () { App.go("followup"); });
+      });
       /* 2026-10-21（Phil）：「待我回复」卡片 → 买家列表「待回复」筛选（同一口径） */
       var wtap = root.querySelector('.kpi-tap[data-act="goto-waiting"]');
       if (wtap) wtap.addEventListener("click", function () { App.go("buyers", "waiting"); });

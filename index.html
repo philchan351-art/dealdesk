@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <!-- 与工作台同一套 CSP：禁止任何内联脚本/事件处理器 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'"/>
 <title>谈单舱 · 选择业务线</title>
@@ -17,8 +17,8 @@
 <style>
   /* 落地选择+登录页自带样式，不加载任何内核 CSS：首屏零内核面 */
   *{box-sizing:border-box;margin:0;padding:0}
-  body{background:linear-gradient(160deg,#f8f4ed 0%,#efe6d8 100%);min-height:100vh;display:flex;align-items:center;justify-content:center;
-       font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:24px 16px}
+  body{background:linear-gradient(160deg,#f8f4ed 0%,#efe6d8 100%);min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;
+       font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:24px 16px;-webkit-tap-highlight-color:transparent}
   .l-card{background:#fff;border-radius:20px;box-shadow:0 12px 40px rgba(90,70,40,.14);max-width:460px;width:100%;padding:26px 24px 20px}
   .l-brand{display:flex;align-items:center;gap:10px}
   .l-brand img{width:40px;height:40px;border-radius:10px}
@@ -27,7 +27,7 @@
   h1{font-size:20px;color:#2e2e2a;margin:16px 0 6px}
   .l-sub{font-size:13px;color:#8a8a80;line-height:1.6;margin-bottom:12px}
   .l-dom{display:flex;align-items:center;gap:12px;border:1.5px solid #e8e2d6;border-radius:14px;padding:12px 14px;margin-bottom:9px;
-        cursor:pointer;user-select:none;transition:border-color .15s,box-shadow .15s,background .15s}
+        cursor:pointer;user-select:none;touch-action:manipulation;transition:transform .15s,border-color .15s,box-shadow .15s,background .15s}
   .l-dom:hover{transform:translateY(-1px)}
   .l-dom.sel{background:#fdf9f3}
   .l-dom[data-line="e-scooter"]:hover,.l-dom[data-line="e-scooter"].sel{border-color:#B97516;box-shadow:0 5px 16px rgba(185,117,22,.16)}
@@ -39,7 +39,7 @@
   .l-form{border-top:1px dashed #e8e2d6;margin-top:14px;padding-top:12px}
   .l-which{font-size:13px;font-weight:600;color:#5a5a52;margin-bottom:10px}
   .l-lbl{display:block;font-size:12px;color:#8a8a80;margin:8px 0 4px}
-  .l-inp{width:100%;border:1.5px solid #ddd5c8;border-radius:10px;padding:9px 12px;font-size:14px;background:#fff;color:#3a3a35;outline:none}
+  .l-inp{width:100%;border:1.5px solid #ddd5c8;border-radius:10px;padding:9px 12px;font-size:16px;background:#fff;color:#3a3a35;outline:none}
   .l-inp:focus{border-color:#B97516}
   .l-tabs{display:flex;gap:8px;margin-bottom:4px}
   .l-tab{flex:1;text-align:center;border:1.5px solid #ddd5c8;border-radius:10px;padding:8px 0;font-size:13.5px;font-weight:600;color:#8a8a80;cursor:pointer;user-select:none}
@@ -78,7 +78,7 @@
     <span class="l-tick"></span>
   </div>
 
-  <div class="l-form">
+  <form class="l-form" id="lForm">
     <div class="l-which" id="lWhich">先在上面选一条线</div>
     <div class="l-tabs" role="tablist">
       <span class="l-tab on" id="tLogin" role="tab" tabindex="0">登录</span>
@@ -92,9 +92,9 @@
       <label class="l-lbl" for="lTok">团队口令</label>
       <input class="l-inp" id="lTok" type="password" autocomplete="off" placeholder="找管理员要，不会保存"/>
     </div>
-    <button class="l-go" id="lGo" type="button">登录，进入工作台</button>
+    <button class="l-go" id="lGo" type="submit">登录，进入工作台</button>
     <div class="l-msg" id="lMsg" role="alert"></div>
-  </div>
+  </form>
 
   <div class="l-foot">
     一个人做两条线？每条线用<b>独立账号</b>（数据与云同步按线隔离，同一账号不能双线登录）：做完一线在工作台退出，<b>自动回到本页选线</b>，用另一条线的账号登录即可。<br/>

@@ -92,7 +92,9 @@
   tLogin.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setMode("login"); } });
   tNew.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setMode("new"); } });
   setMode("login");
-  lGo.addEventListener("click", submit);
+  var lForm = document.getElementById("lForm");
+  if (lForm) lForm.addEventListener("submit", function (e) { e.preventDefault(); submit(); });
+  else lGo.addEventListener("click", submit);
 
   function msg(s) { lMsg.textContent = s; }
 
@@ -138,7 +140,8 @@
       .catch(function (e) {
         if (to) clearTimeout(to);
         lGo.disabled = false;
-        msg(String((e && e.message) || e));
+        var em = (e && (e.name === "AbortError" || /abort/i.test(String(e.message)))) ? "连接云服务超时，请检查网络后重试" : String((e && e.message) || e);
+        msg(em);
       });
   }
 })();

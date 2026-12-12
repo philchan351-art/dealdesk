@@ -249,9 +249,12 @@
         var manualBtn = root.querySelector('[data-act="open-manual"]');
         if (manualBtn) manualBtn.addEventListener("click", function () { U.openExternal("manual.html?v=1.4.2"); }); /* 2026-10-22 微信兜底 */
 
-       root.querySelector('[data-act="save-name"]').addEventListener("click", function () {
+       var saveNameBtn = root.querySelector('[data-act="save-name"]');
+       if (saveNameBtn) saveNameBtn.addEventListener("click", function () {
          var stName = Store.getSettings() || {};
-         stName.name = root.querySelector("#myName").value.trim();
+         var nameEl = root.querySelector("#setName") || root.querySelector("#myName");
+         if (!nameEl) return;
+         stName.name = nameEl.value.trim();
          Store.saveSettings(stName);
          App.toast("称呼已更新");
        });
@@ -262,12 +265,15 @@
          Store.savePersona(thoughts, scripts);
          var el2 = root.querySelector("#personaStatus");
          var pp = Store.getPersona();
+         var hasAny = !!(pp.thoughts || pp.scripts || (pp.docs && pp.docs.length));
          if (el2) {
-           el2.textContent = pp.updated ? "已训练 · " + new Date(pp.updated).toLocaleString("zh-CN") : "已清空";
-           el2.className = "set-note ok";
+           el2.textContent = hasAny && pp.updated ? "已训练 · " + new Date(pp.updated).toLocaleString("zh-CN") : "已清空";
+           el2.className = "set-note " + (hasAny ? "ok" : "");
          }
+         var dot = root.querySelector("#personaDot");
+         if (dot) dot.className = "set-dot" + (hasAny ? " ok" : "");
          var sum = root.querySelector("#personaSummary");
-         if (sum) sum.textContent = "已训练 · " + (pp.updated ? new Date(pp.updated).toLocaleString("zh-CN") : "") + (pp.docs && pp.docs.length ? " · " + pp.docs.length + " 份资料" : "");
+         if (sum) sum.textContent = hasAny ? ("已训练" + (pp.updated ? " · " + new Date(pp.updated).toLocaleString("zh-CN") : "") + (pp.docs && pp.docs.length ? " · " + pp.docs.length + " 份资料" : "")) : "还没训练";
          App.toast("已保存，AI 生成会自动贴近你的风格");
        });
 

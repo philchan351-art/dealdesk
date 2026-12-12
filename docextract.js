@@ -98,11 +98,11 @@
       var s = document.createElement("script");
       s.src = "pdf.min.js?v=1";
       s.onload = function () {
-        if (!window.pdfjsLib) return rej(new Error("pdf.js 加载失败，请刷新重试"));
+        if (!window.pdfjsLib) { _pdfjs = null; return rej(new Error("pdf.js 加载失败，请刷新重试")); }
         window.pdfjsLib.GlobalWorkerOptions.workerSrc = "pdf.worker.min.js?v=1";
         res(window.pdfjsLib);
       };
-      s.onerror = function () { rej(new Error("pdf.js 加载失败，请检查上传是否完整后重试")); };
+      s.onerror = function () { _pdfjs = null; rej(new Error("pdf.js 加载失败，请检查上传是否完整后重试")); };
       document.head.appendChild(s);
     });
     return _pdfjs;
@@ -112,7 +112,8 @@
       /* pdf.js 会转移/改写传入的 buffer，给一份拷贝 */
       return pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
     }).then(function (doc) {
-      var parts = [];
+      var parts = [], charCount = 0;
+      var maxPages = Math.min(doc.numPages || 1, 50);
       function pageText(n) {
         return doc.getPage(n).then(function (page) { return page.getTextContent(); }).then(function (tc) {
           var lastY = null, txt = "";
@@ -122,13 +123,14 @@
             lastY = it.transform[5];
           });
           parts.push(txt);
-          if (n < doc.numPages) return pageText(n + 1);
+          charCount += txt.length;
+          if (n < maxPages && charCount < 40000) return pageText(n + 1);
         });
       }
       return pageText(1).then(function () {
-        var text = parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+        return parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+      }).finally(function () {
         try { doc.destroy(); } catch (e) {}
-        return text;
       });
     });
   }

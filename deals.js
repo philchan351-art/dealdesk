@@ -35,9 +35,10 @@
   }
   function pri(b) {
     var f = fuOf(b);
-    if ((f && U.followDays(f) < 0) || b.unread > 0) return 0; /* 等你：逾期承诺 或 有新消息 */
+    var lm = lastMsg(b);
+    if ((f && U.followDays(f) < 0) || b.unread > 0 || (lm && lm.from === "buyer")) return 0; /* 等你：逾期承诺 或 有新消息 */
     if (U.buyerFollowDays(b) <= 3) return 1; /* 今天/明天到期（2026-10-22：按 dueDate 滚动计算） */
-    if (lastMsg(b) && lastMsg(b).from === "me") return 3; /* 等客户 */
+    if (lm && lm.from === "me") return 3; /* 等客户 */
     return 2;
   }
   function priTitle(p) {
@@ -111,7 +112,7 @@
       '<div class="whead">' + U.avatar(b) +
       '<div class="wwho"><b>' + escHtml(b.name) + '</b><span>' + escHtml(b.company) + " · " + escHtml(b.country) + "</span></div>" +
       '<div class="wmeta">' + U.intentBadge(b.intent) + "<b>" + amount + "</b></div></div>" +
-      '<div class="wsub"><span class="stage-tag">' + Mock.STAGES[b.stage] + "</span>" +
+      '<div class="wsub"><span class="stage-tag">' + escHtml(Mock.STAGES[b.stage] || "—") + "</span>" +
       (p === 3 ? '<span class="waiting-chip">等客户</span>' : headTag(b)) +
       '<span class="wsub-r">' + escHtml(b.product) + " · " + escHtml(b.qty) + "</span></div>" +
       '<div class="wstatus" data-act="w-edit" title="点一下改成你的备注">📌 ' + escHtml(b.warStatus || autoStatus(b)) + '</div>' +
@@ -156,9 +157,11 @@
       var p0 = deals.filter(function (b) { return pri(b) === 0; });
       var p1 = deals.filter(function (b) { return pri(b) === 1; });
       var p2 = deals.filter(function (b) { return pri(b) === 2; });
+      var p3 = deals.filter(function (b) { return pri(b) === 3; });
       if (p0.length) groups.push({ title: priTitle(0), n: p0.length, items: p0 });
       if (p1.length) groups.push({ title: priTitle(1), n: p1.length, items: p1 });
       if (p2.length) groups.push({ title: priTitle(2), n: p2.length, items: p2 });
+      if (p3.length) groups.push({ title: priTitle(3), n: p3.length, items: p3, collapsed: true });
     } else if (sort === "stage") {
       Mock.STAGES.slice(0, Mock.DEAL_STAGE).forEach(function (s, i) {
         var items = deals.filter(function (b) { return b.stage === i; });
@@ -175,8 +178,12 @@
     }
     var html = groups.length
       ? groups.map(function (g) {
+        if (g.collapsed) {
+          return '<details class="wgroup wgroup-coll"><summary class="sec-title" style="cursor:pointer;list-style:none"><h2>' + escHtml(g.title) + '</h2><span class="sec-more">' + g.n + " 人 ▾</span></summary>" +
+            '<div>' + g.items.map(card).join("") + "</div></details>";
+        }
         return '<div class="wgroup"><div class="sec-title"><h2>' + escHtml(g.title) + '</h2><span class="sec-more">' + g.n + " 人</span></div>" +
-          '<div class="stagger">' + g.items.map(card).join("") + "</div></div>";
+          '<div>' + g.items.map(card).join("") + "</div></div>";
       }).join("")
       : '<div class="wempty">🎉 队列空了——该歇口气了</div>';
     var mut = U.visibleBuyers().filter(function (b) { return b.stage < U.dealOf(b) && !b.outcome && muted[b.id]; });

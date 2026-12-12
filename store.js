@@ -104,7 +104,7 @@
       var all = 0;
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        all += (localStorage.getItem(k) || "").length;
+        all += (localStorage.getItem(k) || "").length * 2;
       }
       return all / 1024 / 1024;
     } catch (e) { return 0; }
@@ -113,20 +113,23 @@
   var pushWarnAt = {};
   function save() {
     saveLocal();
-    if (window.Sync) Sync.pushNow().catch(function (e) {
-      var m = String((e && e.message) || e);
-      console.warn("云同步推送失败：", m);
-      /* 修复（审计 H2）：推送失败绝不能静默——会话失效/账号停用意味着本机改动正悄悄丢失；
-         同一原因 60 秒内只提示一次，避免刷屏 */
-      var now = Date.now(), k = m.slice(0, 24);
-      if (now - (pushWarnAt[k] || 0) < 60000) return;
-      pushWarnAt[k] = now;
-      if (/会话失效|请重新登录|已停用|用户不存在/.test(m)) {
-        App.toast("⚠ 登录状态失效，本机新数据未上云：请点「设置 → 切换账号」重新登录（30 天内数据在云端等待合并）", 6000);
-      } else {
-        App.toast("⚠ 云同步失败：" + m.slice(0, 40), 6000);
-      }
-    });
+    if (window.Sync) {
+      var p = Sync.push ? Sync.push() : Sync.pushNow();
+      if (p && p.catch) p.catch(function (e) {
+        var m = String((e && e.message) || e);
+        console.warn("云同步推送失败：", m);
+        /* 修复（审计 H2）：推送失败绝不能静默——会话失效/账号停用意味着本机改动正悄悄丢失；
+           同一原因 60 秒内只提示一次，避免刷屏 */
+        var now = Date.now(), k = m.slice(0, 24);
+        if (now - (pushWarnAt[k] || 0) < 60000) return;
+        pushWarnAt[k] = now;
+        if (/会话失效|请重新登录|已停用|用户不存在/.test(m)) {
+          App.toast("⚠ 登录状态失效，本机新数据未上云：请点「设置 → 切换账号」重新登录（30 天内数据在云端等待合并）", 6000);
+        } else {
+          App.toast("⚠ 云同步失败：" + m.slice(0, 40), 6000);
+        }
+      });
+    }
   }
 
   /* P0：updatedAt 统一 ISO 字符串（服务端按字符串比较新旧；毫秒数与 ISO 混用会比较错） */

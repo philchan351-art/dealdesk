@@ -3,8 +3,10 @@
 # 会在缓存期内直接吃旧 index.html，导致新版 JS 的 ?v= 引用走不到 → 修复不能即时生效。
 # 这里的 no-cache 规则作双保险：若日后换自有域名/CDN（缓存策略可配）立即生效。
 # 现阶段保证更新到手机的手段：页面做一次真实刷新（角标 vX.Y.Z 核对）。
-/index.html   Cache-Control: no-cache, must-revalidate
-/manual.html  Cache-Control: no-cache, must-revalidate
-/train.html   Cache-Control: no-cache, must-revalidate
-/pitch.html   Cache-Control: no-cache, must-revalidate
-/review.html  Cache-Control: no-cache, must-revalidate
+/index.html         Cache-Control: no-cache, must-revalidate
+/workbench.html     Cache-Control: no-cache, must-revalidate
+/fabric/index.html  Cache-Control: no-cache, must-revalidate
+/manual.html        Cache-Control: no-cache, must-revalidate
+/train.html         Cache-Control: no-cache, must-revalidate
+/pitch.html         Cache-Control: no-cache, must-revalidate
+/review.html        Cache-Control: no-cache, must-revalidate

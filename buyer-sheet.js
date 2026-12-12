@@ -37,11 +37,11 @@
   }
 
   function field(id, label, ph, required, list, val) {
-    return '<label class="set-lbl">' + label + (required ? " *" : "") + "</label>" +
-      '<input class="set-inp" id="' + id + '" type="text" placeholder="' + ph + '"' +
-      (val ? ' value="' + val.replace(/"/g, "&quot;") + '"' : "") +
-      (list ? ' list="' + id + 'List"' : "") + "/>" +
-      (list ? '<datalist id="' + id + 'List">' + list.map(function (c) { return "<option>" + c + "</option>"; }).join("") + "</datalist>" : "");
+    return '<label class="set-lbl">' + escHtml(label) + (required ? " *" : "") + "</label>" +
+      '<input class="set-inp" id="' + escHtml(id) + '" type="text" placeholder="' + escHtml(ph || "") + '"' +
+      (val ? ' value="' + escHtml(val) + '"' : "") +
+      (list ? ' list="' + escHtml(id) + 'List"' : "") + "/>" +
+      (list ? '<datalist id="' + escHtml(id) + 'List">' + list.map(function (c) { return "<option>" + escHtml(c) + "</option>"; }).join("") + "</datalist>" : "");
   }
   function v(id) {
     var el = document.getElementById(id);
@@ -354,7 +354,10 @@
       } else {
         dp.productLines.forEach(function (l) {
           if (!l.key || hit) return;
-          if (l.key === "fabric" ? /面料|fabric|cloth|涤纶|锦纶|polyester|polyester|nylon/.test(p) : new RegExp(l.key, "i").test(p)) hit = l.key;
+          if (l.key === "fabric" ? /面料|fabric|cloth|涤纶|锦纶|polyester|nylon/i.test(p)
+            : l.key === "suitcase" ? /行李箱|suitcase|luggage/i.test(p)
+            : l.key === "pet" ? /宠物|pet|dog|cat/i.test(p)
+            : new RegExp(l.key, "i").test(p)) hit = l.key;
         });
         if (!hit && dp.primaryLine && /面料|fabric|cloth/.test(p)) hit = dp.primaryLine;
       }
@@ -420,10 +423,13 @@
 
     function closeIt() { bd.hidden = true; }
     bd.querySelector('[data-act="x"]').addEventListener("click", closeIt);
-    bd.addEventListener("click", function (e) { if (e.target === bd) closeIt(); });
+    bd.onclick = function (e) { if (e.target === bd) closeIt(); };
     bd.querySelector('[data-act="save"]').addEventListener("click", function () {
-      var name = v("nbName"), country = v("nbCountry");
+      var name = v("nbName"), country = normCountry(v("nbCountry"));
       if (!name || !country) { App.toast("姓名和国家必填"); return; }
+      var rawAmt = v("nbAmount").replace(/[$,\s]/g, "");
+      if (rawAmt && (isNaN(Number(rawAmt)) || Number(rawAmt) < 0)) { App.toast("金额格式不对，请填纯数字（如 111000）"); return; }
+      var scopeVal = document.getElementById("nbScope") ? document.getElementById("nbScope").value : "";
       if (isEdit) {
         Store.updateBuyer(editB.id, {
           name: name,
@@ -432,8 +438,9 @@
           company: v("nbCompany"),
           wa: String(v("nbWa") || "").trim().replace(/^\++/, "+"), /* 2026-10-22 录入多打的 + 折叠成一个 */
           qty: v("nbQty"),
-          amount: v("nbAmount"),
+          amount: rawAmt,
           product: v("nbProduct"),
+          scope: scopeVal,
           note: v("nbNote")
         });
         closeIt();
@@ -451,11 +458,11 @@
         company: v("nbCompany"),
         wa: String(v("nbWa") || "").trim().replace(/^\++/, "+"), /* 2026-10-22 录入多打的 + 折叠成一个 */
         qty: v("nbQty"),
-        amount: v("nbAmount"),
+        amount: rawAmt,
         product: v("nbProduct"),
         intent: intent,
         note: v("nbNote"),
-        scope: document.getElementById("nbScope") ? document.getElementById("nbScope").value : "",
+        scope: scopeVal,
         extraContext: pendingCtx
       });
       /* 2026-11-09 多业务域：账号未绑域时 addBuyer 返回 null（不给客户盖域标签就不建）。

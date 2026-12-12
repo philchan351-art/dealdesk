@@ -160,7 +160,7 @@
       (w ? '<div class="sugg-warn">⚠ ' + escHtml(w) + " · 超出你设的底线，需你本人确认</div>" : "") +
       (s.blocked ? '<div class="sugg-warn" style="color:#b91c1c">⛔ 后置校验：' + escHtml((s.blockReasons || []).join("；")) + " — 触碰红线，改完再发</div>" : "") +
       /* v1.28.0 救援通道标记：原生成语言错误→已自动转逐句直译（琥珀色，区别于 ⛔ 红） */
-      (s.rescued ? '<div class="sugg-warn" style="color:#9a7b1f">🔁 原生成语言错误，已自动转' + ((window.Prompts && Prompts.langOf) ? Prompts.langOf(b) : "") + '逐句直译 · 内容与数字未变，核对后发送</div>' : "") +
+      (s.rescued ? '<div class="sugg-warn" style="color:#9a7b1f">🔁 原生成语言错误，已自动转' + escHtml((window.Prompts && Prompts.langOf) ? Prompts.langOf(b) : "") + '逐句直译 · 内容与数字未变，核对后发送</div>' : "") +
       domainNotes(b, t) +
       (s.zh ? '<div class="sugg-zh">中文：' + escHtml(s.zh) + "</div>" : "") +
       "</div>";
@@ -177,7 +177,9 @@
     var imgsHtml = (m.imgs || []).map(function (im) {
       if (!im || !im.d) return "";
       var fmt = String(im.f || "jpeg").replace(/[^a-z0-9]/gi, "") || "jpeg";
-      return '<img class="msg-img" src="data:image/' + fmt + ';base64,' + im.d + '" loading="lazy" alt="图片"/>';
+      var b64 = String(im.d).replace(/[^A-Za-z0-9+/=]/g, "");
+      if (!b64) return "";
+      return '<img class="msg-img" src="data:image/' + fmt + ';base64,' + b64 + '" loading="lazy" alt="图片"/>';
     }).join("");
     if (imgsHtml) {
       if (!m.text) imgsHtml += '<div class="zh-line zh-skip">图片消息不自动翻译 · 把文字复制进「记一句」即可翻</div>'; /* 2026-10-19（Phil「还是翻译不出来」）：纯图片消息不再静默无反馈 */
@@ -438,14 +440,15 @@
        });
         var ocClear = root.querySelector('[data-act="oc-clear"]');
         if (ocClear) ocClear.addEventListener("click", function () {
-          /* 清除"已成交"：stage 从 5 回到标记前的档位（留痕），客户重新回到进行中管道 */
+          /* 清除"已成交"：stage 回到标记前的档位（留痕），客户重新回到进行中管道 */
           /* 成交档与"退回到哪一档"都按域取：面料 7 段管道成交=6，退回上一档=5（大货报价） */
           var deal = U.dealOf(b);
           if (b.outcome && b.outcome.status === "won" && b.stage >= deal) {
+            var prevSt = b.stage;
             var back = (typeof b.outcome.prevStage === "number") ? b.outcome.prevStage : deal - 1;
             b.stage = Math.min(back, deal - 1);
             b.stageLog = b.stageLog || [];
-            b.stageLog.push({ from: 5, to: b.stage, at: new Date().toISOString(), why: "清除成交标记", src: "manual" });
+            b.stageLog.push({ from: prevSt, to: b.stage, at: new Date().toISOString(), why: "清除成交标记", src: "manual" });
             AIevt(b, "stage", { to: Mock.STAGES[b.stage] });
           }
           b.outcome = null;
@@ -464,7 +467,11 @@
           ch.addEventListener("click", function () {
             var to = Number(ch.dataset.si);
             if (b.outcome) { App.toast("已成交/流失客户：先清除标记再调阶段"); return; }
-            if (to === b.stage) { App.refresh(); return; }
+            if (to === b.stage) {
+              var chips2 = root.querySelector(".st-chips");
+              if (chips2) chips2.style.display = "none";
+              return;
+            }
             if (window.U && U.applyStage) {
               if (to > b.stage) U.applyStage(b, to, "手动调整", "manual");
               else {
@@ -584,6 +591,8 @@
 
        /* P2：意向信号——客户回复后 AI 静默默估升降并留一句依据（列表点徽章查看）
           v1.2.12「读」：同步存态势研判到 b.lastRead，生成链路（代写/扩充/直译）自动吃到 */
+       var _bdMarker = root.querySelector("#waMsgs") || root.firstElementChild;
+       function _bdAlive() { return !_bdMarker || _bdMarker.isConnected; }
        function judgeIntent(t) {
          if (!window.LLM || !LLM.configured() || !window.Store) return;
          LLM.readMsg(t, b).then(function (o) {
@@ -605,7 +614,10 @@
                Store.commit();
              }
            }
-           App.refresh();
+           if (!_bdAlive()) return;
+           var ae = document.activeElement;
+           var typing = ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT") && root.contains(ae) && String(ae.value || "").trim();
+           if (!typing) App.refresh();
          }).catch(function () {});
        }
        /* 记一条附图（2026-10-17）：FB 表单截图 / 产品图 / 聊天截图直接记进对话，图随消息一起存、云端同步 */
@@ -616,7 +628,9 @@
          if (!logImgs.length) { logImgPrev.style.display = "none"; logImgPrev.innerHTML = ""; return; }
          logImgPrev.style.display = "";
          logImgPrev.innerHTML = logImgs.map(function (im, i) {
-           return '<div class="log-prev-it"><img src="data:image/' + im.f + ';base64,' + im.d + '" alt=""/>' +
+           var fmt = String(im.f || "jpeg").replace(/[^a-z0-9]/gi, "") || "jpeg";
+           var b64 = String(im.d || "").replace(/[^A-Za-z0-9+/=]/g, "");
+           return '<div class="log-prev-it"><img src="data:image/' + fmt + ';base64,' + b64 + '" alt=""/>' +
              '<button class="log-prev-x" data-li="' + i + '" type="button" title="移除这张">✕</button></div>';
          }).join("");
          logImgPrev.querySelectorAll(".log-prev-x").forEach(function (x) {
@@ -817,7 +831,14 @@
          closeImgView();
          var el = document.createElement("div");
          el.className = "img-view";
-         el.innerHTML = '<img src="' + im.src + '" alt=""/><div class="iv-hint">点任意处关闭</div>';
+         var imgEl = document.createElement("img");
+         imgEl.src = im.src;
+         imgEl.alt = "";
+         var hintEl = document.createElement("div");
+         hintEl.className = "iv-hint";
+         hintEl.textContent = "点任意处关闭";
+         el.appendChild(imgEl);
+         el.appendChild(hintEl);
          el.addEventListener("click", closeImgView);
          (document.querySelector(".phone") || root).appendChild(el);
          imgView = el;
@@ -1518,24 +1539,23 @@
            var leaked = lang !== "中文" && items.some(function (s) { return (window.LLM && LLM.cjkLeak) ? LLM.cjkLeak(s.text || "", lang) : /[一-龥]/.test(s.text || ""); }); /* v1.25.0：日语汉字不再误报"AI 仍输出了中文" */
           App.toast(leaked ? "注意：AI 仍输出了中文，建议在设置里换成更强模型后重试" : "已生成并保存 · 含谈单诊断");
         }).catch(function (e) {
+          if (!_bdAlive()) return;
           App.toast("生成失败：" + e.message);
           App.refresh();
-        }).finally(function () { regen.disabled = false; });
+        }).finally(function () { clearInterval(timer); if (regen) regen.disabled = false; });
       });
        /* 2026-10-18（Phil）：「AI 扩充」按钮删除——写完停笔 2 秒自动扩充/直译。
           意图框已是多行 textarea：Enter 换行不再触发提交；上一次还在生成中则不打断 */
         var autoT = null;
         function armAuto(t) {
           autoT = setTimeout(function () {
+            if (!_bdAlive()) return;
             if (pending && pending.loading) {
-              /* 2026-11-02（Phil：连续语音时第 2 句之后的自动扩充被静默丢弃）：
-                 上一轮还在生成 → 不再永久放弃，2s 后再查一次，结束后框内文字没变就补跑。
-                 只对中文补查：非中文走"写外语停笔 2s 直发"快路径，首次检查即已处理，
-                 补查会引入未经确认的自动发送，不能扩展该窗口。 */
               if (t && /[一-龥]/.test(t)) armAuto(t);
               return;
             }
-            if (input.value.trim() === t) doTranslate();
+            /* 仅中文意图自动扩充/直译，避免输入外语停顿 2 秒未经确认误跳 WhatsApp */
+            if (input.value.trim() === t && /[一-龥]/.test(t)) doTranslate();
           }, 2000);
         }
         input.addEventListener("input", function () {
@@ -1570,7 +1590,7 @@
              /* 2026-10-22：原来的盲目 stage++（答什么都升一档）→ 有硬信号证据才推进 */
              var prevStage = b.stage;
              var sig2 = (window.U && U.stageScan) ? U.stageScan(b, opt.reply) : null;
-             if (sig2 && sig2.to <= 4) U.applyStage(b, sig2.to, sig2.why, "rule", opt.reply);
+             if (sig2 && sig2.to < U.dealOf(b)) U.applyStage(b, sig2.to, sig2.why, "rule", opt.reply);
              if (b.stage !== prevStage) AIevt(b, "stage", { to: Mock.STAGES[b.stage] });
             AIevt(b, "reply", { via: "option", text: opt.reply });
             autoZh(opt.reply);

@@ -24,10 +24,14 @@
 
   var lastKey = "";
   function nav() {
+    var ph = $(".phone");
+    if (ph && ph.classList.contains("auth-on")) return;
+    var a0 = (window.Auth && Auth.get) ? Auth.get() : null;
+    if (!a0 || !a0.session) { renderAuth(); return; }
     var p = parse();
     var mod = window.Screens[p.screen];
     var el = $("#screen");
-    if (!mod) return;
+    if (!mod || !el) return;
     /* 2026-10-18（Phil：进客户页"页面不断自己往上拉+闪烁"）：同一页面的刷新不得把
        #screen 强制回顶——此前任何后台事件（翻译完成/意向完成）都整页重绘并归零，
        十几秒内被反复拽回页面顶部。换页才归零，同页刷新恢复原滚动位置 */
@@ -47,7 +51,7 @@
       renderOk = false;
       console.error("[render 失败]", p.screen, p.param, err);
       var who = "";
-      if (p.screen === "buyer-detail") { var bb = window.Mock.getBuyer(p.param); who = bb ? "客户「" + bb.name + "」" : ""; }
+      if (p.screen === "buyer-detail") { var bb = window.Mock.getBuyer(p.param); who = bb ? "客户「" + escHtml(bb.name) + "」" : ""; }
       el.innerHTML = '<div class="empty" style="padding:48px 24px;text-align:center">' +
         '<div style="font-size:34px">⚠️</div>' +
         '<div style="font-weight:700;margin:10px 0 6px">' + who + " 打开失败</div>" +
@@ -105,11 +109,11 @@
       '<div class="set-note" id="authMsg"></div>' +
       '<details class="auth-cloud"><summary>云服务设置（首次使用 / 报错时展开）</summary>' +
       '<label class="set-lbl">云服务地址</label>' +
-      '<input class="set-inp" id="authCloudUrl" type="url" placeholder="https://….fcapp.run" value="' + (cl.proxyUrl || "https://dealdes-clnhfkexse.cn-hangzhou.fcapp.run") + '"/>' +
+      '<input class="set-inp" id="authCloudUrl" type="url" placeholder="https://….fcapp.run" value="' + escHtml(cl.proxyUrl || "https://dealdes-clnhfkexse.cn-hangzhou.fcapp.run") + '"/>' +
       '<div class="set-note">地址已预填。团队口令只在「新账号」时填一次，登录不需要</div>' +
       "</details>" +
       "</div>" +
-      '<div style="text-align:center;font-size:12px;color:var(--muted);margin-top:12px">第一次用？<a href="manual.html?v=55" style="color:var(--brand-deep);text-decoration:underline">先看 2 分钟使用手册</a>，看完就能上手</div>' +
+      '<div style="text-align:center;font-size:12px;color:var(--ink-faint);margin-top:12px">第一次用？<a href="manual.html?v=55" style="color:var(--brand-deep);text-decoration:underline">先看 2 分钟使用手册</a>，看完就能上手</div>' +
       "</div>";
   }
 
@@ -139,7 +143,7 @@
         var st = Store.getSettings() || {};
         var oldCl = st.cloud || {};
         /* P0：只存云服务地址；团队口令不再持久化（仅注册时临时使用） */
-        st.cloud = { proxyUrl: cUrl, token: oldCl.token || "" };
+        st.cloud = { proxyUrl: cUrl };
         Store.saveSettings(st);
       }
       var name = el.querySelector("#authName").value.trim();
@@ -382,8 +386,11 @@
         var localEmpty = !(snap.buyers && snap.buyers.length);
         if (server && server.updatedAt && (freshLogin || localEmpty || server.updatedAt > cur)) {
           Store.applySnapshot(server);
-          nav();
-          App.toast(freshLogin ? "已拉取你的云端数据" : "已拉取最新数据");
+          var ae = document.activeElement;
+          var sc = $("#screen");
+          var isTyping = !freshLogin && ae && sc && sc.contains(ae) && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") && String(ae.value || "").trim();
+          if (!isTyping) nav();
+          App.toast(freshLogin ? "已拉取你的云端数据" : (isTyping ? "云端已同步（切页生效，不打断输入）" : "已拉取最新数据"));
         }
       }).catch(function (e) {
         var m = String(e.message || e);
@@ -408,6 +415,7 @@
     },
     toast: function (msg, ms) {
       var phone = $(".phone");
+      if (!phone) return;
       var t = phone.querySelector(".toast");
       if (!t) { t = document.createElement("div"); t.className = "toast"; phone.appendChild(t); }
       t.textContent = msg;

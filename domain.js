@@ -602,8 +602,11 @@
         var band = null;
         q.ladder.forEach(function (b) { if (qty >= b.minQty && (b.maxQty == null || qty <= b.maxQty)) band = b; });
         if (band) {
+          var maxBand = Math.max.apply(null, band.prices);
           var nums = prices.map(function (s) { var n = /([\d,]+(?:\.\d+)?)/.exec(s); return n ? Number(n[1].replace(/,/g, "")) : null; }).filter(function (n) { return n != null; });
-          var bad = nums.filter(function (n) { return band.prices.indexOf(n) < 0; });
+          /* 忽略明显是整单总价的金额（如 100 units × $222 = $22,200），只校验单价量级 */
+          var unitNums = nums.filter(function (n) { return !(qty >= 2 && n >= maxBand * 2); });
+          var bad = unitNums.filter(function (n) { return band.prices.indexOf(n) < 0; });
           if (bad.length) hits.push({ id: "ladder", severity: "block", message: "价格与客户数量档不匹配（" + qty + q.unit + " 应为 " + band.prices.join(" 或 ") + "）", got: bad, allowed: band.prices });
           if (band.requireFormalQuote && !/formal\s+quote|正式报价单|以报价单为准/i.test(body)) {
             hits.push({ id: "formal", severity: "warn", message: "该数量档须注明「以正式报价单为准」" });

@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var MediaRec = window.MediaRecorder || window.webkitMediaRecorder;
-  var MIME_PREF = ["audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/aac", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+  var MIME_PREF = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/aac"];
   var actx = null;
   /* 2026-10-18（Phil："点了 Allow 第二次还要 Allow"＋"以为是录音"）：
      ① 页面级"保温流"：在系统不持久记忆授权的环境（微信内置浏览器/无痕模式）里，
@@ -29,6 +29,7 @@
     if (warmLive()) { refreshWarm(); return Promise.resolve(warmStream); }
     if (warmStream) releaseWarm(); /* 保温流已死（iOS 挂后台会杀流）：丢弃重新现取 */
     return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      if (warmStream && warmStream !== s) { try { warmStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
       warmStream = s; refreshWarm();
       return s;
     });
@@ -446,13 +447,23 @@
                   if (!au || !au.session) { resetUI(); App.toast("请先登录后再使用语音"); return; }
                   var p = { method: "POST", headers: { "Content-Type": "application/json", "x-dealdesk-session": au.session }, body: JSON.stringify({ audio: b64v, format: fmt }) };
                   var ac = (window.AbortController ? new AbortController() : null);
-                  sttAcRef = ac; sttUserAbort = false;
+                  if (ac) {
+                    if (!Array.isArray(sttAcRef)) sttAcRef = [];
+                    sttAcRef.push(ac);
+                  }
+                  sttUserAbort = false;
                    /* 熔断预算随分段大小：40s 底 + 每 40KB 加 1s（2 分钟音频 ≈ 480KB → 52s），不超 90s。
                       2026-11-02：云端有 LLM 在飞（翻译/扩充占着 FC 单通道）时 +35s——
                       识别在排队不是坏了，把假超时变成多等一会儿；仍低于 110s 兜底看门狗 */
                    var sttBudget = Math.min(90000, 40000 + Math.floor(bX.size / 40000) * 1000 + (llmBusy() > 0 ? 35000 : 0));
                   var sttTimer = ac ? setTimeout(function () { ac.abort(); }, sttBudget) : null;
-                  function unarmStt() { if (sttTimer) { clearTimeout(sttTimer); sttTimer = null; } sttAcRef = null; }
+                  function unarmStt() {
+                    if (sttTimer) { clearTimeout(sttTimer); sttTimer = null; }
+                    if (Array.isArray(sttAcRef) && ac) {
+                      var idx = sttAcRef.indexOf(ac);
+                      if (idx >= 0) sttAcRef.splice(idx, 1);
+                    }
+                  }
                   fetch(String(c.proxyUrl).replace(/\/+$/, "") + "/stt", ac ? Object.assign(p, { signal: ac.signal }) : p)
                     .then(function (r) {
                       /* 2026-10-26（Phil 要求的反馈机制）：网关 502/504 返回非 JSON 时也翻译成人话原因 */
@@ -504,20 +515,36 @@
                 finishFull(probe && probe.dur > 50);
               }
             }
+            /* 立即切到转写态，避免 decodeAudioData 期间按钮假死在倒计时画面 */
+            phase = "stt"; setCls(true, "busy"); setLabel("处理音频中…");
             /* 预检：本地解码一次，两用——测峰值（①静音幻觉拦截）+ 测时长（②长语音分段）。
-               解码失败（老内核）跳过预检，按原样整段发送，不挡功能 */
+               解码失败或超时（3s 熔断）跳过预检，按原样整段发送，不挡功能 */
             (function () {
               var AC = window.AudioContext || window.webkitAudioContext;
               if (!AC) { startSttFlow({ peak: -1, dur: 0 }); return; }
               var actx = new AC();
+              var done = false;
+              var decTimeout = setTimeout(function () {
+                if (done) return;
+                done = true;
+                try { actx.close(); } catch (e2) {}
+                startSttFlow({ peak: -1, dur: 0 });
+              }, 3000);
               blob.arrayBuffer().then(function (ab) { return actx.decodeAudioData(ab); })
                 .then(function (aud) {
+                  if (done) return;
+                  done = true; clearTimeout(decTimeout);
                   var ch = aud.getChannelData(0), peak = 0;
                   for (var i = 0; i < ch.length; i += 64) { var a = Math.abs(ch[i]); if (a > peak) peak = a; }
                   try { actx.close(); } catch (e2) {}
                   startSttFlow({ peak: peak, dur: aud.duration });
                 })
-                .catch(function () { try { actx.close(); } catch (e2) {} startSttFlow({ peak: -1, dur: 0 }); });
+                .catch(function () {
+                  if (done) return;
+                  done = true; clearTimeout(decTimeout);
+                  try { actx.close(); } catch (e2) {}
+                  startSttFlow({ peak: -1, dur: 0 });
+                });
             })();
           };
           rec.onerror = function () {
@@ -529,7 +556,7 @@
           };
           try {
             recT0 = Date.now();
-            rec.start(2000); /* 2026-10-26 曾去掉 timeslice(整段识别用)；2026-11-01 恢复 2s timeslice：
+            if (recFmt === "webm") rec.start(2000); else rec.start(); /* 2026-10-26 曾去掉 timeslice(整段识别用)；2026-11-01 恢复 2s timeslice：
                整段 blob 仍是全部切片拼接(输出不变)，但切片数稳定——长语音「两半并行」分段依赖稳定切片数，
                无 timeslice 时 50-60s 常凑不够片 → 不分段 → omni 截断成开头且无提示(Phil 报"识别失败没反馈")。
                这只影响 ondataavailable 切片粒度；fastMode(录音中并行上传) 仍停用(partPump 无入口调用)。 */
@@ -564,7 +591,12 @@
            点击处理器根本看不到，一按就 ReferenceError 白屏静默）→ 统一用 attach 层的 sttAcRef/sttUserAbort */
         sttUserAbort = true;
         killParts();
-        if (sttAcRef) { try { sttAcRef.abort(); } catch (e2) {} }
+        if (Array.isArray(sttAcRef)) {
+          sttAcRef.forEach(function (c) { try { c.abort(); } catch (e2) {} });
+          sttAcRef = [];
+        } else if (sttAcRef) {
+          try { sttAcRef.abort(); } catch (e2) {}
+        }
         resetUI();
         App.toast("已停止，再按一下说一次", 2500);
         return;

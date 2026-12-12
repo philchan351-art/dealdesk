@@ -125,9 +125,9 @@
    * 长词忽略大小写；中文词直接包含匹配。注意：不含检测机构名（客户一般不会说）。 */
   var CERT_WORDS = [
     "ce", "ul", "etl", "pse", "bis", "eac", "nom", "csa", "rcm", "loa", "kc", "sds", "gs",
-    "rohs", "reach", "whee", "ukca", "gpsr", "fda", "cpsia", "fcc", "msds", "inmetro", "saber",
+    "rohs", "reach", "weee", "ukca", "gpsr", "fda", "cpsia", "fcc", "msds", "inmetro", "saber",
     "saso", "nrcs", "soncap", "un38", "cnas",
-    "certif", "compliance", "test report",
+    "certificate", "certificates", "certification", "certifications", "certified", "compliance", "test report",
     "认证", "证书", "合规", "检测报告"
   ];
 

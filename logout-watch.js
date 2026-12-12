@@ -49,11 +49,12 @@
     return;
   }
 
-  /* 第一层：登录期间保标记新鲜（≤30s 一次），登录态消失（不刷新的退出路径）→ 回选线 */
+  /* 第一层：登录期间保标记新鲜（≤30s 一次），登录态消失（不刷新的退出路径）→ 回选线
+     事件驱动优先（storage + visibilitychange），仅前台每 3s 轻量复核，避免后台 700ms 死循环耗电 */
   var st = { hadAuth: !!(a0 && a0.session) };
   var lastMark = 0;
   if (st.hadAuth) { writeMark(); lastMark = Date.now(); }
-  setInterval(function () {
+  function checkAuth() {
     var a = readAuth();
     if (a && a.session) {
       if (Date.now() - lastMark > 30000) { writeMark(); lastMark = Date.now(); }
@@ -63,5 +64,15 @@
       clearMark();
       location.replace(window.LogoutWatch.landingFor(location.pathname));
     }
-  }, 700);
+  }
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("storage", function (e) { if (!e || e.key === AUTH_KEY) checkAuth(); });
+  }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) checkAuth(); });
+  }
+  setInterval(function () {
+    if (typeof document !== "undefined" && document.hidden) return;
+    checkAuth();
+  }, 3000);
 })();

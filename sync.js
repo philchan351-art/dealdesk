@@ -76,29 +76,52 @@
           throw e;
         });
     },
-    pushNow: function () {
+    pushNow: function (opt) {
       if (!this.enabled()) return Promise.resolve(null);
+      var self = this;
+      if (self._pushing) {
+        self._pushAgain = true;
+        return self._pushing;
+      }
       var snap = Store.snapshot();
       var body = { data: snap, clientAt: new Date().toISOString() };
       if (snap && snap.deletedIds && snap.deletedIds.length) body.deletedIds = snap.deletedIds;
-      return fetch(this.dataUrl(), {
+      var ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var to = ac ? setTimeout(function () { ac.abort(); }, 20000) : null;
+      var req = fetch(this.dataUrl(), {
         method: "POST",
         headers: headers(),
-        body: JSON.stringify(body)
-      }).then(function (r) { return wrap(r); });
+        body: JSON.stringify(body),
+        keepalive: !!(opt && opt.keepalive),
+        signal: ac ? ac.signal : undefined
+      }).then(function (r) { return wrap(r); }).finally(function () {
+        if (to) clearTimeout(to);
+        self._pushing = null;
+        if (self._pushAgain) {
+          self._pushAgain = false;
+          self.pushNow().catch(function (e) { console.warn("云同步补推失败：", e && e.message); });
+        }
+      });
+      self._pushing = req;
+      return req;
     },
     push: function () {
-      if (!this.enabled()) return;
+      if (!this.enabled()) return Promise.resolve(null);
       var self = this;
       clearTimeout(timer);
-      timer = setTimeout(function () {
-        self.pushNow().catch(function (e) { console.warn("云同步推送失败：", e.message); });
-      }, 2500);
+      return new Promise(function (resolve, reject) {
+        timer = setTimeout(function () {
+          self.pushNow().then(resolve, reject);
+        }, 800);
+      });
     },
     pull: function () {
       if (!this.enabled()) return Promise.resolve(null);
-      return fetch(this.dataUrl(), { headers: headers() })
-        .then(function (r) { return wrap(r).then(function (j) { return j.data || null; }); });
+      var ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var to = ac ? setTimeout(function () { ac.abort(); }, 20000) : null;
+      return fetch(this.dataUrl(), { headers: headers(), signal: ac ? ac.signal : undefined })
+        .then(function (r) { return wrap(r).then(function (j) { return j.data || null; }); })
+        .finally(function () { if (to) clearTimeout(to); });
     },
     /* ===== 个人训练资料（按账号存云端，供 AI 生成时参考）；身份走会话头，只传 doc ===== */
     docUrl: function (p, docKey) {

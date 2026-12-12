@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <!-- P0（XSS 兜底）：禁止任何内联脚本/事件处理器——客户消息里就算藏了 <img onerror> 也执行不了 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'"/>
 <title>谈单舱 · 电动行李箱工作台</title>
@@ -77,33 +77,33 @@
   <div class="stage-cap">谈单舱 · 电动行李箱工作台（独立业务域） · <a href="index.html" style="color:inherit;text-decoration:underline">切换业务线</a></div>
 </div>
 
-<script src="domain-boot.js?v=1.28.4"></script>
-<script src="version.js?v=1.28.4"></script>
-<script src="mock.js?v=1.28.4"></script>
-<script src="domain.js?v=1.28.4"></script>
-<script src="country-profiles.js?v=1.28.4"></script>
-  <script src="store.js?v=1.28.4"></script>
-  <script src="docextract.js?v=1.28.4"></script>
-<script src="utils.js?v=1.28.4"></script>
-<script src="kb.js?v=1.28.4"></script>
-<script src="turns.js?v=1.28.4"></script>
-<script src="skills.js?v=1.28.4"></script>
-<script src="prompts.js?v=1.28.4"></script>
-  <script src="llm.js?v=1.28.4"></script>
-  <script src="sync.js?v=1.28.4"></script>
-  <script src="voice.js?v=1.28.4"></script>
-  <script src="components.js?v=1.28.4"></script>
-  <script src="home.js?v=1.28.4"></script>
-<script src="buyers.js?v=1.28.4"></script>
-<script src="buyer-detail.js?v=1.28.4"></script>
-<script src="deals.js?v=1.28.4"></script>
-<script src="followup.js?v=1.28.4"></script>
-  <script src="settings.js?v=1.28.4"></script>
-<script src="log-sheet.js?v=1.28.4"></script>
-<script src="buyer-sheet.js?v=1.28.4"></script>
-<script src="app.js?v=1.28.4"></script>
+<script src="domain-boot.js?v=1.28.4" defer></script>
+<script src="version.js?v=1.28.4" defer></script>
+<script src="mock.js?v=1.28.4" defer></script>
+<script src="domain.js?v=1.28.4" defer></script>
+<script src="country-profiles.js?v=1.28.4" defer></script>
+<script src="store.js?v=1.28.4" defer></script>
+<script src="docextract.js?v=1.28.4" defer></script>
+<script src="utils.js?v=1.28.4" defer></script>
+<script src="kb.js?v=1.28.4" defer></script>
+<script src="turns.js?v=1.28.4" defer></script>
+<script src="skills.js?v=1.28.4" defer></script>
+<script src="prompts.js?v=1.28.4" defer></script>
+<script src="llm.js?v=1.28.4" defer></script>
+<script src="sync.js?v=1.28.4" defer></script>
+<script src="voice.js?v=1.28.4" defer></script>
+<script src="components.js?v=1.28.4" defer></script>
+<script src="home.js?v=1.28.4" defer></script>
+<script src="buyers.js?v=1.28.4" defer></script>
+<script src="buyer-detail.js?v=1.28.4" defer></script>
+<script src="deals.js?v=1.28.4" defer></script>
+<script src="followup.js?v=1.28.4" defer></script>
+<script src="settings.js?v=1.28.4" defer></script>
+<script src="log-sheet.js?v=1.28.4" defer></script>
+<script src="buyer-sheet.js?v=1.28.4" defer></script>
+<script src="app.js?v=1.28.4" defer></script>
 <!-- 退出登录（设置页 / 走错入口卡）后自动回选线页；匿名直达登录不受影响 -->
-<script src="logout-watch.js?v=1.28.4"></script>
+<script src="logout-watch.js?v=1.28.4" defer></script>
 </body>
 </html>
 

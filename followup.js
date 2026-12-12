@@ -23,7 +23,7 @@
     var hasBuyers = vb.length > 0;
     var opts = vb.map(function (b) {
       return '<option value="' + escHtml(b.id) + '"' + (b.id === preBuyerId ? " selected" : "") + ">" +
-        escHtml(b.name) + " · " + Mock.STAGES[b.stage] + "</option>";
+        escHtml(b.name) + " · " + escHtml(Mock.STAGES[b.stage] || "—") + "</option>";
     }).join("");
     var days = NEW_DAYS.map(function (x) {
       return '<button type="button" class="fu-day' + (x.d === 1 ? " active" : "") + '" data-d="' + x.d + '">' + x.t + "</button>";
@@ -32,10 +32,10 @@
       '<div class="fu-new-h">＋ 新建跟进任务<span class="fu-new-x" data-act="fu-new-x" title="收起">✕</span></div>' +
       (hasBuyers
         ? '<label class="fu-new-l">客户</label><select id="fuNewBuyer" class="set-inp">' + opts + "</select>" +
-          '<label class="fu-new-l">要做什么</label><input id="fuNewAction" class="set-inp" maxlength="80" placeholder="如：发工厂视频 / 确认 PI / 寄样品跟踪单号"/>'
+          '<label class="fu-new-l">要做什么</label><input id="fuNewAction" class="set-inp" maxlength="80" placeholder="如：发工厂视频 / 确认 PI / 寄样品跟踪单号"/>' +
+          '<label class="fu-new-l">什么时候到</label><div class="fu-days">' + days + "</div>" +
+          '<button type="button" class="fu-new-save" data-act="fu-new-save">保存提醒</button>'
         : '<div class="empty" style="padding:10px 0">还没有客户——先去「买家」页建一个，再给他排跟进</div>') +
-      '<label class="fu-new-l">什么时候到</label><div class="fu-days">' + days + "</div>" +
-      '<button type="button" class="fu-new-save" data-act="fu-new-save">保存提醒</button>' +
       "</div>" +
       '<button type="button" class="fu-new-open" data-act="fu-new-open"' + (preBuyerId ? ' style="display:none"' : "") + ">＋ 新建跟进任务</button>";
   }
@@ -49,28 +49,30 @@
       if (preBuyer && !Mock.getBuyer(preBuyer)) preBuyer = "";
 
       var sections = GROUPS.map(function (g) {
-        var items = ((window.Store && Store.domainFollowups) ? Store.domainFollowups() : Mock.followups)
+        var rows = ((window.Store && Store.domainFollowups) ? Store.domainFollowups() : Mock.followups)
           .filter(g.test)
           .sort(function (a, b) { return U.followDays(a) - U.followDays(b); })
           .map(function (f) {
             var b = Mock.getBuyer(f.buyerId);
             if (!b) return ""; /* 2026-10-18（A2）：客户已删除 → 跳过该任务；旧版直接读 null 字段，整页白屏 */
-            return '<div class="fitem' + (f.done ? " done" : "") + '" data-fid="' + f.id + '" data-go="' + b.id + '">' +
+            return '<div class="fitem' + (f.done ? " done" : "") + '" data-fid="' + escHtml(f.id) + '" data-go="' + escHtml(b.id) + '">' +
               '<span class="fbx">✓</span>' +
               '<div class="fmain"><b>' + escHtml(f.action) + "</b>" +
-              '<div class="fsub">' + escHtml(b.name) + " · " + Mock.STAGES[b.stage] + " · " + U.dueLabel(U.followDays(f)).text + "</div></div>" +
+              '<div class="fsub">' + escHtml(b.name) + " · " + escHtml(Mock.STAGES[b.stage] || "—") + " · " + U.dueLabel(U.followDays(f)).text + "</div></div>" +
               '<button class="fgo">去谈</button>' +
               "</div>";
-          }).join("");
-        if (!items) return "";
-        return '<div class="sec-title"><h2>' + g.name + '</h2><span class="sec-more">' + (items.split("fitem").length - 1) + " 项</span></div>" +
-          '<div class="stagger">' + items + "</div>";
+          }).filter(Boolean);
+        if (!rows.length) return "";
+        return '<div class="sec-title"><h2>' + escHtml(g.name) + '</h2><span class="sec-more">' + rows.length + " 项</span></div>" +
+          '<div class="stagger">' + rows.join("") + "</div>";
       }).join("");
 
       /* H1 修复：旧版写死演示 ID，新账号/删客户后 getBuyer 返回 null 直接抛错，
          整个"跟进"页打不开（甚至刷新白屏）。改为从真实数据取最近 5 条有消息的客户 */
       var feed = U.visibleBuyers()
         .filter(function (b) { return b && b.messages && b.messages.length; })
+        .slice()
+        .sort(function (x, y) { return (Date.parse(y.updatedAt || 0) || 0) - (Date.parse(x.updatedAt || 0) || 0); })
         .slice(0, 5)
         .map(function (b) {
           var m = b.messages[b.messages.length - 1];

@@ -1,12 +1,13 @@
 /* ===== 基础布局：舞台背景 / 手机框 / 状态栏 / TabBar / 动画 ===== */
-*{margin:0;padding:0;box-sizing:border-box}
-html,body{height:100%}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overscroll-behavior:none}
 body{
   font-family:var(--font-body);
   color:var(--ink);
   background:#171208;
   -webkit-font-smoothing:antialiased;
 }
+button,a,.bcard,.row-item,.chip,.kpi-tap,.fitem{touch-action:manipulation}
 button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
 input{font-family:inherit;color:inherit}
 a{text-decoration:none;color:inherit}
@@ -17,7 +18,7 @@ a{text-decoration:none;color:inherit}
 
 /* 桌面舞台 */
 .stage{
-  min-height:100vh;display:flex;align-items:center;justify-content:center;gap:60px;
+  min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;gap:60px;
   padding:32px;position:relative;overflow:hidden;
   background:
     radial-gradient(1100px 620px at 88% -12%, rgba(232,163,61,.16), transparent 62%),
@@ -90,14 +91,14 @@ a{text-decoration:none;color:inherit}
 .batt b{position:absolute;inset:1.5px;right:5px;background:var(--ink);border-radius:1.5px}
 
 /* 屏幕区域 */
-.screen{flex:1;overflow-y:auto;padding:6px 16px 16px;scroll-behavior:smooth}
+.screen{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding:6px 16px 16px;scroll-behavior:smooth}
 .screen::-webkit-scrollbar{width:0}
 /* .screen.detail 不再用嵌套滚动（曾把详情页内容压成 0 高度），统一走页面级滚动 */
 
 /* 底部 TabBar */
 .tabbar{
   flex:none;display:flex;background:rgba(255,255,255,.94);
-  backdrop-filter:blur(10px);border-top:1px solid var(--line);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line);
   padding:8px 8px calc(10px + env(safe-area-inset-bottom));
 }
 .tab{
@@ -115,11 +116,16 @@ a{text-decoration:none;color:inherit}
 }
 .stage.preview .stage-cap{display:block}
 
-/* 小屏：手机铺满全屏 */
+/* 小屏：手机铺满全屏（隐藏假状态栏 + 去掉整屏上滑延迟 + 防 iOS 输入缩放） */
 @media (max-width:900px){
   .stage{gap:0;padding:0}
   .stage-side,.stage-cap{display:none}
   .stage::before{display:none}
-  .phone{width:100%;height:100vh;height:100dvh;border-radius:0;box-shadow:none}
-  .phone-cam{display:none}
+  .phone{width:100%;height:100vh;height:100dvh;border-radius:0;box-shadow:none;animation:none}
+  .phone-cam,.statusbar{display:none}
+  .screen{padding-top:calc(8px + env(safe-area-inset-top))}
+  input,textarea,select{font-size:16px !important}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
 }

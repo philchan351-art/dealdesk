@@ -13,10 +13,11 @@
     { label: "长期未回复", delta: -10, reason: "长期未回复" }
   ];
   var state = { buyerId: null, chip: null, ai: null, phase: "input" };
+  var reqGen = 0;
 
   /* M2 修复：买家为空时 Mock.buyers[0] 是 undefined，取 .id 直接抛错，"记一条"打不开 */
   function defaultBuyer() {
-    var open = ((window.Store && Store.domainFollowups) ? Store.domainFollowups() : Mock.followups).filter(function (f) { return !f.done; })
+    var open = ((window.Store && Store.domainFollowups) ? Store.domainFollowups() : Mock.followups).filter(function (f) { return !f.done && Mock.getBuyer(f.buyerId); })
       .sort(function (a, b) { return U.followDays(a) - U.followDays(b); })[0];
     var vb = U.visibleBuyers();
     return open ? open.buyerId : (vb[0] ? vb[0].id : "");
@@ -24,18 +25,18 @@
   function cur() { return Mock.getBuyer(state.buyerId); }
   function aiOn() { return window.LLM && LLM.configured(); }
 
-  function build(bd) {
+  function build(bd, preText) {
     if (!state.buyerId || !Mock.getBuyer(state.buyerId)) state.buyerId = defaultBuyer();
-    if (!state.buyerId) { bd.innerHTML = ""; bd.hidden = true; return; }
-    if (state.phase === "review" && state.ai) { renderReview(bd); return; }
+    if (!state.buyerId) { bd.innerHTML = ""; bd.hidden = true; return false; }
+    if (state.phase === "review" && state.ai) { renderReview(bd); return true; }
     bd.innerHTML = '<div class="sheet">' +
       '<div class="sheet-head"><b>记一条 · 客户消息</b><button class="sheet-x" data-act="x">✕</button></div>' +
       '<div class="sheet-sub">' + (aiOn() ? "粘贴客户消息（任意语言），AI 自动完成中文对照、字段提取、意向分更新" : "粘贴客户消息 → 手填中文对照与动作（设置里配置 LLM 后可全自动）") + "</div>" +
       '<div class="sl-buyers">' + U.visibleBuyers().map(function (b) {
         return '<button class="sl-b' + (b.id === state.buyerId ? " active" : "") + '" data-bid="' + escHtml(b.id) + '">' +
-          '<span class="sl-b-name">' + escHtml(b.name) + '</span><span class="sl-b-sub">' + escHtml(b.cc) + " · " + Mock.STAGES[b.stage] + " · " + b.intent + "分</span></button>";
+          '<span class="sl-b-name">' + escHtml(b.name) + '</span><span class="sl-b-sub">' + escHtml(b.cc) + " · " + escHtml(Mock.STAGES[b.stage] || "—") + " · " + b.intent + "分</span></button>";
       }).join("") + "</div>" +
-      '<textarea class="sl-text" id="slText" rows="3" placeholder="粘贴客户消息…（支持原文，任意语言）"></textarea>' +
+      '<textarea class="sl-text" id="slText" rows="3" placeholder="粘贴客户消息…（支持原文，任意语言）">' + escHtml(preText || "") + '</textarea>' +
       '<input class="sl-zh" id="slZh" placeholder="中文对照（AI 模式自动填充，可修改）"/>' +
       '<div class="sl-chips">' + CHIPS.map(function (c, i) {
         return '<button class="sl-chip' + (state.chip === i ? " active" : "") + '" data-ci="' + i + '">' + c.label + " " + (c.delta > 0 ? "+" : "") + c.delta + "</button>";
@@ -43,6 +44,7 @@
       '<button class="sl-save" data-act="save">存入客户档案</button>' +
       "</div>";
     wire(bd);
+    return true;
   }
 
   function renderReview(bd) {
@@ -63,7 +65,7 @@
       (ai.delta && typeof ai.delta.stage === "number" && ai.delta.stage > b.stage && !b.outcome
         ? (ai.delta.stage >= U.dealOf(b)
           ? '<div class="sl-delta" style="background:#FFF8E6;border-color:#F5C96B">💰 成交信号（第 ' + (U.dealOf(b) + 1) + " 档）：" + escHtml(ai.delta.stageWhy || "付款/PI 证据") + " — 入库后客户页出现「标记成交」确认卡，你确认才算数</div>"
-          : '<div class="sl-delta" style="background:#EFF6EF;border-color:#BFDDBF">📈 阶段将推进：' + Mock.STAGES[b.stage] + " → " + Mock.STAGES[ai.delta.stage] + (ai.delta.stageWhy ? "（" + escHtml(ai.delta.stageWhy) + "）" : "") + "</div>")
+          : '<div class="sl-delta" style="background:#EFF6EF;border-color:#BFDDBF">📈 阶段将推进：' + escHtml(Mock.STAGES[b.stage] || "—") + " → " + escHtml(Mock.STAGES[ai.delta.stage] || "—") + (ai.delta.stageWhy ? "（" + escHtml(ai.delta.stageWhy) + "）" : "") + "</div>")
         : "") +
       '<div class="set-actions"><button class="set-btn-inline ghost" data-act="back">← 重填</button><button class="set-btn-inline" data-act="save">确认入库</button></div>' +
       "</div>";
@@ -71,14 +73,15 @@
   }
 
   function wire(bd) {
-    function close() { bd.hidden = true; state.phase = "input"; }
+    function close() { reqGen++; bd.hidden = true; state.phase = "input"; }
     bd.querySelector('[data-act="x"]').addEventListener("click", close);
-    bd.addEventListener("click", function (e) { if (e.target === bd) close(); });
+    bd.onclick = function (e) { if (e.target === bd) close(); };
 
     if (state.phase === "review") {
       bd.querySelector('[data-act="back"]').addEventListener("click", function () {
+        var prevText = state.ai && state.ai.text ? state.ai.text : "";
         state.phase = "input";
-        build(bd);
+        build(bd, prevText);
       });
       bd.querySelector('[data-act="save"]').addEventListener("click", function () {
         doSave(bd);
@@ -110,16 +113,19 @@
       btn.textContent = "AI 识别中…（翻译 + 提取 + 研判）";
       var b = cur();
       if (!b) { App.toast("这个客户已不存在，请重新选择"); btn.disabled = false; btn.textContent = "存入客户档案"; return; }
+      var myGen = ++reqGen;
       Promise.all([
         LLM.translate(text, b).catch(function () { return null; }),
         LLM.extract(text, b).catch(function () { return []; }),
         LLM.readMsg(text, b).catch(function () { return null; })
       ]).then(function (res) {
+        if (myGen !== reqGen || bd.hidden) return;
         /* v1.2.12：delta 字段现在装的是完整研判对象 {delta,reason,posture,concern,warm,evidence}（键名沿用兼容 doSave 旧逻辑） */
         state.ai = { text: text, zh: res[0], fields: res[1], delta: res[2] };
         state.phase = "review";
         renderReview(bd);
       }).catch(function (e) {
+        if (myGen !== reqGen || bd.hidden) return;
         btn.disabled = false;
         btn.textContent = "存入客户档案";
         App.toast("AI 失败，转手动：" + e.message);
@@ -183,7 +189,9 @@
   }
 
   function closeSheet() {
-    document.getElementById("logSheet").hidden = true;
+    reqGen++;
+    var bd = document.getElementById("logSheet");
+    if (bd) bd.hidden = true;
     state.phase = "input";
     state.ai = null;
   }
@@ -191,15 +199,28 @@
   window.LogSheet = {
     open: function () {
       var bd = document.getElementById("logSheet");
+      if (!bd) return;
+      reqGen++;
       state.chip = null;
       state.phase = "input";
       state.ai = null;
-      build(bd);
+      if (!build(bd)) {
+        if (window.App) App.toast("还没有客户，先新建一个客户吧");
+        return;
+      }
       bd.hidden = false;
     }
   };
 
-  document.getElementById("fabLog").addEventListener("click", function () {
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      var bd = document.getElementById("logSheet");
+      if (bd && !bd.hidden) closeSheet();
+    }
+  });
+
+  var fabLog = document.getElementById("fabLog");
+  if (fabLog) fabLog.addEventListener("click", function () {
     window.LogSheet.open();
   });
 })();

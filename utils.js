@@ -16,10 +16,12 @@
 
   function money(v, cur) {
     cur = cur || "$";
-    return (cur === "$" ? "$" : cur) + Number(v).toLocaleString("en-US");
+    var n = Number(v);
+    if (!isFinite(n)) n = 0;
+    return (cur === "$" ? "$" : cur) + n.toLocaleString("en-US");
   }
 
-  function sum(arr) { return arr.reduce(function (s, v) { return s + v; }, 0); }
+  function sum(arr) { return (arr || []).reduce(function (s, v) { return s + (Number(v) || 0); }, 0); }
 
   function dueLabel(d) {
     if (d < 0) return { text: "逾期 " + (-d) + " 天", cls: "hot" };
@@ -34,13 +36,13 @@
   }
 
   function avatar(b, size) {
-    var nm = String(b.name || "");
-    var parts = nm.split(" ");
-    var initials = (parts[0][0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
+    var nm = String((b && b.name) || "").trim();
+    var parts = nm ? nm.split(/\s+/).filter(Boolean) : [];
+    var initials = parts.length ? (parts[0][0] + (parts[1] ? parts[1][0] : "")).toUpperCase() : "?";
     var h = 0;
     for (var i = 0; i < nm.length; i++) h += nm.charCodeAt(i);
     return '<div class="avatar' + (size ? " lg" : "") + '" style="--av:' + AV_COLORS[h % AV_COLORS.length] + '">' +
-      "<span>" + escHtml(initials) + '</span><i class="av-cc">' + escHtml(b.cc) + "</i></div>";
+      "<span>" + escHtml(initials) + '</span><i class="av-cc">' + escHtml((b && b.cc) || "") + "</i></div>";
   }
 
   function intentBadge(score) {
@@ -65,47 +67,59 @@
 
   /* 意向评分环 */
   function intentRing(score) {
-    var r = 30, c = 2 * Math.PI * r, g = grade(score);
-    var filled = (score / 100) * c;
+    var sc = Math.max(0, Math.min(100, Number(score) || 0));
+    var r = 30, c = 2 * Math.PI * r, g = grade(sc);
+    var filled = (sc / 100) * c;
     return '<svg viewBox="0 0 76 76" class="ring">' +
       '<circle cx="38" cy="38" r="' + r + '" class="ring-bg"/>' +
       '<circle cx="38" cy="38" r="' + r + '" class="ring-fg ring-' + g + '" ' +
       'stroke-dasharray="' + filled + " " + (c - filled) + '" transform="rotate(-90 38 38)"/>' +
-      '<text x="38" y="43" text-anchor="middle" class="ring-num">' + score + "</text>" +
+      '<text x="38" y="43" text-anchor="middle" class="ring-num">' + sc + "</text>" +
       "</svg>";
   }
 
   /* 柱状图（近 7 日询盘） */
   function barChart(values, labels, todayIdx) {
+    values = values || [];
+    labels = labels || [];
+    if (!values.length) return '<svg viewBox="0 0 340 132" class="chart-svg"></svg>';
     var w = 340, h = 132, top = 18, bottom = 22;
     var plotH = h - top - bottom;
-    var max = Math.max.apply(null, values);
+    var max = Math.max(1, Math.max.apply(null, values.map(function (v) { return Number(v) || 0; })));
     var slot = (w - 16) / values.length;
     var bw = Math.min(26, slot * 0.52);
     var s = "";
     values.forEach(function (v, i) {
+      var nv = Number(v) || 0;
       var x = 8 + i * slot + (slot - bw) / 2;
-      var bh = Math.max(4, (v / max) * plotH);
+      var bh = Math.max(4, (nv / max) * plotH);
       var y = top + plotH - bh;
       s += '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + bh + '" rx="5" class="' +
         (i === todayIdx ? "bar bar-hot" : "bar") + '"/>';
-      s += '<text x="' + (x + bw / 2) + '" y="' + (y - 6) + '" class="bar-num" text-anchor="middle">' + v + "</text>";
-      s += '<text x="' + (x + bw / 2) + '" y="' + (h - 8) + '" class="bar-label" text-anchor="middle">' + labels[i] + "</text>";
+      s += '<text x="' + (x + bw / 2) + '" y="' + (y - 6) + '" class="bar-num" text-anchor="middle">' + nv + "</text>";
+      s += '<text x="' + (x + bw / 2) + '" y="' + (h - 8) + '" class="bar-label" text-anchor="middle">' + escHtml(labels[i] || "") + "</text>";
     });
     return '<svg viewBox="0 0 ' + w + " " + h + '" class="chart-svg">' + s + "</svg>";
   }
 
   /* 环形图（意向分布） */
   function donut(parts) {
+    parts = parts || [];
     var total = sum(parts.map(function (p) { return p.value; }));
     var r = 48, c = 2 * Math.PI * r, off = 0, s = "";
-    parts.forEach(function (p) {
-      var len = (p.value / total) * c;
-      s += '<circle cx="65" cy="65" r="' + r + '" fill="none" stroke="' + p.color + '" stroke-width="16" ' +
-        'stroke-dasharray="' + len + " " + (c - len) + '" stroke-dashoffset="' + (-off) +
-        '" transform="rotate(-90 65 65)"/>';
-      off += len;
-    });
+    if (total <= 0) {
+      s += '<circle cx="65" cy="65" r="' + r + '" fill="none" stroke="var(--line, #e6e0d4)" stroke-width="16"/>';
+    } else {
+      parts.forEach(function (p) {
+        var pv = Number(p.value) || 0;
+        if (pv <= 0) return;
+        var len = (pv / total) * c;
+        s += '<circle cx="65" cy="65" r="' + r + '" fill="none" stroke="' + p.color + '" stroke-width="16" ' +
+          'stroke-dasharray="' + len + " " + (c - len) + '" stroke-dashoffset="' + (-off) +
+          '" transform="rotate(-90 65 65)"/>';
+        off += len;
+      });
+    }
     s += '<text x="65" y="62" text-anchor="middle" class="donut-num">' + total + "</text>";
     s += '<text x="65" y="78" text-anchor="middle" class="donut-cap">买家总数</text>';
     return '<svg viewBox="0 0 130 130" class="chart-svg">' + s + "</svg>";
@@ -113,12 +127,15 @@
 
   /* 数字滚动 */
   function countUp(el, target, opt) {
+    if (!el) return;
     opt = opt || {};
-    var dur = opt.dur || 900, prefix = opt.prefix || "", suffix = opt.suffix || "";
+    var nTarget = Number(target) || 0;
+    var dur = opt.dur || 600, prefix = opt.prefix || "", suffix = opt.suffix || "";
     var t0 = performance.now();
     function step(t) {
+      if (!el.isConnected) return;
       var p = Math.min(1, (t - t0) / dur);
-      var v = Math.round(target * (1 - Math.pow(1 - p, 3)));
+      var v = Math.round(nTarget * (1 - Math.pow(1 - p, 3)));
       el.textContent = prefix + v.toLocaleString("en-US") + suffix;
       if (p < 1) requestAnimationFrame(step);
     }
@@ -137,8 +154,14 @@
   }
 
   function getFollowupByBuyer(id) {
-    for (var i = 0; i < Mock.followups.length; i++) if (Mock.followups[i].buyerId === id) return Mock.followups[i];
-    return null;
+    var list = (window.Mock && Mock.followups) || [];
+    var best = null;
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      if (f.buyerId !== id || f.done) continue;
+      if (!best || followDays(f) < followDays(best)) best = f;
+    }
+    return best;
   }
 
   /* 2026-10-22（Phil：跟进到期日要每日滚动，"1 天后"不能永远是"1 天后"）：

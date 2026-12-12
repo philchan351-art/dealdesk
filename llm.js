@@ -341,8 +341,8 @@
     var hasPersonal = docs.length && window.Sync && Sync.enabled();
     if (!hasPersonal) return Promise.resolve(system);
     return Promise.all(docs.map(function (d) {
-      return (d && d.content != null ? Promise.resolve(d.content) : Sync.docFetch(d.key))
-        .then(function (v) { return String((v && v.content) || "").slice(0, 3000); })
+      return (d && d.content != null ? Promise.resolve({ content: d.content }) : Sync.docFetch(d.key))
+        .then(function (v) { return String(typeof v === "string" ? v : ((v && v.content) || "")).slice(0, 3000); })
         .catch(function () { return ""; });
     })).then(function (personal) {
       var out = "";
@@ -615,7 +615,7 @@
     if (target === "中文" && !/[一-龥]/.test(t)) return true; /* v1.26.0③：中文目标全无 CJK＝非中文（纯假名日语/纯拉丁文） */
     if (target === "土耳其语") {
       /* v1.26.0①：正向特征闸门（镜像德语）——ASCII 拼写的土耳其语不再误拦 */
-      var trHits = (t.match(TR_FUNC) || []).length;
+      var trHits = (t.match(new RegExp(TR_FUNC.source, "gi")) || []).length;
       if (trHits >= 2) return false;
       if (/[ığşöüİĞŞ]/.test(t)) return false;
       var trLat = t.split(/\s+/).filter(function (w) { return /[a-zA-Z]{2,}/.test(w); }).length;
@@ -626,7 +626,7 @@
       /* v1.25.0：德语加正向特征闸门——≥2 个德语功能词＝确认德语（变音符号已让 isEnglishLike 放行，
          这里兜住"无变音符号的德语"）；0 个德语特征＋≥4 个拉丁词＝误发（英语功能词不足 2 个的漏网/
          其他语言串台）；短消息（<4 拉丁词）放行，防误伤 "Ja, klar." 这类 */
-      var deHits = (t.match(DE_FUNC) || []).length;
+      var deHits = (t.match(new RegExp(DE_FUNC.source, "gi")) || []).length;
       if (deHits >= 2) return false;
       var latWords = t.split(/\s+/).filter(function (w) { return /[a-zA-Z]{2,}/.test(w); }).length;
       if (latWords >= 4) return true;
