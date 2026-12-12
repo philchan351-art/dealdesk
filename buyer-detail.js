@@ -342,6 +342,7 @@
          '<span class="zh-ver">v' + BD_VER + '</span>' +
          "</div>" +
         importHtml +
+        '<button class="wa-qpaste" data-act="quick-paste" type="button">📋 粘贴刚复制的客户消息 · 秒翻中文 + 出招</button>' +
         '<div class="wa-msgs zh-on" id="waMsgs">' + msgHtml + "</div>" +
         optHtml +
         '<div class="wa-logrow"><button class="log-img-btn" data-act="log-img" type="button" title="附图（最多 3 张）">📷</button>' +
@@ -718,6 +719,72 @@
        var logMeBtn = root.querySelector('[data-act="log-me"]');
        if (logBtn) logBtn.addEventListener("click", doLogBuyer);
        if (logMeBtn) logMeBtn.addEventListener("click", doLogMe);
+       /* 手机端「一键粘贴客户消息 · 秒翻中文 + 出招」：读剪贴板 → 自动拆条去重 → 入档 + 翻译 + 自动出 3 条建议 */
+       var qPasteBtn = root.querySelector('[data-act="quick-paste"]');
+       if (qPasteBtn) qPasteBtn.addEventListener("click", function () {
+         function handlePastedText(raw) {
+           raw = String(raw || "").trim();
+           if (!raw) { App.toast("剪贴板是空的，先在 WhatsApp 复制客户消息"); return; }
+           /* 兼容 WhatsApp 复制带时间戳格式：[10/21, 03:03] Name: 消息 或纯文本 */
+           var lines = raw.split(/\r?\n/);
+           var parsed = [];
+           var waRe = /^\[[^\]]{3,30}\]\s*([^:：]{1,40})[:：]\s*(.+)$/;
+           var hasWaFmt = lines.some(function (ln) { return waRe.test(ln.trim()); });
+           if (hasWaFmt) {
+             lines.forEach(function (ln) {
+               var s = ln.trim();
+               if (!s) return;
+               var m = waRe.exec(s);
+               if (m) parsed.push(m[2].trim());
+               else if (parsed.length) parsed[parsed.length - 1] += "\n" + s;
+               else parsed.push(s);
+             });
+           } else {
+             parsed.push(raw);
+           }
+           /* 增量去重：对比最近 12 条消息，已存过的不重复入档 */
+           var recent = (b.messages || []).slice(-12).map(function (m) {
+             return String(m.text || "").replace(/\s+/g, " ").trim().toLowerCase();
+           });
+           var fresh = parsed.filter(function (t) {
+             var norm = t.replace(/\s+/g, " ").trim().toLowerCase();
+             return norm && recent.indexOf(norm) < 0;
+           });
+           if (!fresh.length) {
+             App.toast("这条消息已经记录过了，正在直接为你生成建议");
+             var rg0 = root.querySelector('[data-act="regen"]');
+             if (rg0 && !rg0.disabled && window.LLM && LLM.configured()) rg0.click();
+             return;
+           }
+           fresh.forEach(function (t) {
+             AIevt(b, "reply", { via: "quickpaste", text: t });
+             Store.addMessage(b.id, t, null, { from: "buyer" });
+           });
+           if (recordReaction()) Store.commit();
+           window._ddAutoRegenId = b.id;
+           App.refresh();
+           fresh.forEach(function (t) { autoZh(t); });
+           judgeIntent(fresh.join("\n"));
+           App.toast("已入档 " + fresh.length + " 条新消息 · 正在翻译并生成回复");
+         }
+         if (navigator.clipboard && navigator.clipboard.readText) {
+           navigator.clipboard.readText().then(handlePastedText).catch(function () {
+             if (logIn) { logIn.focus(); logIn.scrollIntoView({ behavior: "smooth", block: "center" }); }
+             App.toast("系统限制直接读剪贴板：请在下方框里长按粘贴，再点「记客户」", 3500);
+           });
+         } else {
+           if (logIn) { logIn.focus(); logIn.scrollIntoView({ behavior: "smooth", block: "center" }); }
+           App.toast("请在下方框里长按粘贴，再点「记客户」", 3000);
+         }
+       });
+       if (window._ddAutoRegenId === b.id) {
+         window._ddAutoRegenId = null;
+         setTimeout(function () {
+           if (!_bdAlive()) return;
+           var rgAuto = root.querySelector('[data-act="regen"]');
+           if (rgAuto && !rgAuto.disabled && window.LLM && LLM.configured()) rgAuto.click();
+         }, 120);
+       }
        /* 2026-10-17：记一句改多行框后——Enter 提交（保持快记习惯），Shift+Enter 换行（写完整信息） */
       if (logIn) logIn.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); doLogBuyer(); } });
 

@@ -394,3 +394,13 @@
 .img-view{position:absolute;inset:0;background:rgba(10,20,15,.93);z-index:75;display:flex;align-items:center;justify-content:center;padding:18px}
 .img-view img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
 .iv-hint{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:rgba(255,255,255,.55);font-size:11px}
+
+/* 手机端一键粘贴客户消息快捷条 */
+.wa-qpaste{
+  width:100%;margin:0 0 10px;padding:10px 12px;border-radius:11px;
+  background:linear-gradient(135deg,#fff8eb 0%,#fdecc8 100%);
+  border:1.5px solid #e6b85c;color:#7a4b06;font-size:13px;font-weight:700;
+  text-align:center;cursor:pointer;touch-action:manipulation;
+  transition:transform .12s,background-color .15s;
+}
+.wa-qpaste:active{transform:scale(.98)}
