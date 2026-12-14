@@ -246,8 +246,8 @@
      按文本搬就会把真面料客户搬走（漏修可以人工处理，误搬是破坏数据）。
      跟进记录一律跟随其客户的域，客户不在本域的跟进也一并归位。
      该函数任何时候跑都安全（幂等、只认硬字段），所以启动与拉云端快照后各跑一次。 */
-  var LINES_IN_LEGACY = { suitcase: 1, pet: 1 };
   function repairMisTags() {
+    var LINES_IN_LEGACY = { suitcase: 1, pet: 1 };
     var moved = 0;
     data.buyers.forEach(function (b) {
       if (!b || b.domainId === LEGACY_DOMAIN) return;

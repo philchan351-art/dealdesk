@@ -36,6 +36,7 @@
         return '<button class="sl-b' + (b.id === state.buyerId ? " active" : "") + '" data-bid="' + escHtml(b.id) + '">' +
           '<span class="sl-b-name">' + escHtml(b.name) + '</span><span class="sl-b-sub">' + escHtml(b.cc) + " · " + escHtml(Mock.STAGES[b.stage] || "—") + " · " + b.intent + "分</span></button>";
       }).join("") + "</div>" +
+      '<button type="button" class="wa-qpaste" data-act="sl-paste" style="margin:6px 0 8px">📋 一键粘贴剪贴板里的客户消息</button>' +
       '<textarea class="sl-text" id="slText" rows="3" placeholder="粘贴客户消息…（支持原文，任意语言）">' + escHtml(preText || "") + '</textarea>' +
       '<input class="sl-zh" id="slZh" placeholder="中文对照（AI 模式自动填充，可修改）"/>' +
       '<div class="sl-chips">' + CHIPS.map(function (c, i) {
@@ -88,6 +89,25 @@
       });
       return;
     }
+
+    var pasteBtn = bd.querySelector('[data-act="sl-paste"]');
+    if (pasteBtn) pasteBtn.addEventListener("click", function () {
+      var ta = document.getElementById("slText");
+      if (!navigator.clipboard || !navigator.clipboard.readText) {
+        App.toast("长按下方输入框粘贴即可");
+        if (ta) ta.focus();
+        return;
+      }
+      navigator.clipboard.readText().then(function (txt) {
+        txt = String(txt || "").trim();
+        if (!txt) { App.toast("剪贴板是空的，先去 WhatsApp 复制客户消息"); return; }
+        if (ta) { ta.value = txt; ta.focus(); }
+        App.toast("已粘贴 · 点下方「存入客户档案」即可翻译入库");
+      }).catch(function () {
+        App.toast("系统未授权读取剪贴板 · 长按下方输入框点粘贴即可");
+        if (ta) ta.focus();
+      });
+    });
 
     bd.querySelectorAll(".sl-b").forEach(function (el) {
       el.addEventListener("click", function () {

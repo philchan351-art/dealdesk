@@ -48,7 +48,10 @@
     try {
       if (!window.Sync || !Sync.enabled || !Sync.enabled() || !Sync.sharedMeta) return;
       Sync.sharedMeta().then(function (j) {
-        if (j && j.docs && j.docs.length) { try { localStorage.setItem("dd_scripts_cache_v1", JSON.stringify({ ts: Date.now(), docs: j.docs })); } catch (e) {} }
+        if (j && j.docs && j.docs.length) {
+          var domId = (window.DealDomain && DealDomain.currentId && DealDomain.currentId()) || "e-scooter";
+          try { localStorage.setItem("dd_scripts_cache_v2:" + domId, JSON.stringify({ ts: Date.now(), docs: j.docs })); } catch (e) {}
+        }
       }).catch(function () {});
     } catch (e) {}
     /* 2026-10-21（Phil「照片要很久才出来」）：预取照片清单 + 预热 14 张缩略图（共约 186KB）——
