@@ -17,9 +17,14 @@
     var active = activeDocKeys(docs);
     return docs.map(function (d) {
       var kb = Math.round((d.size || 0) / 1024);
-      var badge = active.indexOf(d.key) >= 0 ? '<span class="doc-badge on">AI 生效中</span>' : '<span class="doc-badge off">存档</span>';
+      var isAct = active.indexOf(d.key) >= 0;
+      var badge = isAct ? '<span class="doc-badge on">AI 生效中</span>' : '<span class="doc-badge off">存档(未生效)</span>';
+      var chLen = d.content != null ? String(d.content).length : 0;
+      var truncB = (isAct && (chLen > 3000 || (!chLen && (d.size || 0) > 9000)))
+        ? ' <span class="doc-badge warn" title="个人资料每份仅注入前 3000 字，建议把价格/核心参数放最前面">⚠ 超3000字会截断</span>'
+        : "";
       var link = (d.content != null) ? ' · <a data-act="view-doc" data-doc="' + esc(d.key) + '" style="color:var(--brand-deep)">查看</a>' : "";
-      return '<div class="set-note" style="margin-bottom:4px">' + badge + " " + esc(d.name || d.key) + "（" + kb + "KB" + link + '）<a data-act="del-doc" data-doc="' + esc(d.key) + '" style="color:#e5484d">删除</a></div>';
+      return '<div class="set-note" style="margin-bottom:4px">' + badge + truncB + " " + esc(d.name || d.key) + "（" + (chLen ? (chLen + "字") : (kb + "KB")) + link + '）<a data-act="del-doc" data-doc="' + esc(d.key) + '" style="color:#e5484d">删除</a></div>';
     }).join("");
   }
   /* 2026-11-09 多业务域：产品线名称由域包给，不再写死行李箱/宠物 */
@@ -38,18 +43,21 @@
       return '<option value="' + l.key + '"' + (l.key === def ? ' selected' : '') + '>' + l.label + '</option>';
     }).join("");
   }
-  /* 资料预览：格式化的文档卡（替代原来的裸文本倾倒，2026-10-15） */
-  function showDocView(box, name, content, active) {
+  /* 资料预览：格式化的文档卡（v1.34.0 区分个人 3000 字 / 团队 12000 字真实上限，并标明截断字数） */
+  function showDocView(box, name, content, active, limit) {
     if (!box) return;
+    var lim = limit || 3000;
     var total = String(content || "").length;
-    var shown = String(content || "").slice(0, 3000);
+    var shown = String(content || "").slice(0, lim);
+    var cut = Math.max(0, total - lim);
     box.innerHTML =
       '<div class="card doc-view" style="margin:8px 0 0">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px">' +
-      "<b style='font-size:13px'>📄 " + esc(name) + " · " + total + " 字" + (active ? ' <span class="doc-badge on">AI 生效中</span>' : "") + "</b>" +
+      "<b style='font-size:13px'>📄 " + esc(name) + " · " + total + " 字" + (active ? ' <span class="doc-badge on">AI 生效中</span>' : "") +
+      (cut > 0 ? ' <span class="doc-badge warn">后 ' + cut + ' 字被截断</span>' : "") + "</b>" +
       '<button class="set-btn-inline" data-act="close-docview">关闭</button>' +
       "</div>" +
-      '<div class="doc-view-body">' + esc(shown) + (total > 3000 ? '<div class="set-note" style="margin-top:8px">—— 只显示前 3000 字（AI 也只引用这么多） ——</div>' : "") + "</div>" +
+      '<div class="doc-view-body">' + esc(shown) + (cut > 0 ? '<div class="set-note" style="margin-top:8px;color:#b45309">⚠ AI 仅引用前 ' + lim + ' 字，后 ' + cut + ' 字不会进入 AI 大脑——请把价格表与核心参数放在文档最前面</div>' : "") + "</div>" +
       "</div>";
     var c = box.querySelector('[data-act="close-docview"]');
     if (c) c.addEventListener("click", function () { box.innerHTML = ""; });
@@ -316,7 +324,8 @@
           DocExtract.extract(f).then(function (content) {
             content = String(content || "").replace(/\u0000/g, "").trim();
             if (content.length < 20) { App.toast("没提取到有效文字：PDF 可能是扫描图片（需转文字版）；Word 请确认是 .docx"); return; }
-            if (!confirm("《" + f.name + "》提取到约 " + content.length + " 字，将存为你的训练资料。\n\n预览前 120 字：\n…" + content.slice(0, 120).replace(/\n/g, " ") + "…\n\nAI 每次生成会自动引用最新 3 份资料的前 3000 字。确认上传？")) return;
+            var warnCut = content.length > 3000 ? ("\n⚠️ 截断提醒：文档超出 3,000 字，后 " + (content.length - 3000) + " 字不会被 AI 读取！建议把价格/核心参数放最前面。\n") : "";
+            if (!confirm("《" + f.name + "》提取到约 " + content.length + " 字，将存为你的训练资料。" + warnCut + "\n预览前 120 字：\n…" + content.slice(0, 120).replace(/\n/g, " ") + "…\n\nAI 每次生成会自动引用最新 3 份资料的前 3000 字。确认上传？")) return;
             Sync.docUpload(f.name, f.size, content).then(function (j) {
               var next = (Store.getPersona().docs || []).filter(function (x) { return x.name !== f.name; });
               next.push({ key: j.key, name: f.name, size: f.size, updated: j.updated || new Date().toISOString(), content: content });
@@ -529,12 +538,13 @@
                   /* 2026-10-16 扩容：上限按产品线分桶（行李箱/宠物/通用各 10 份），徽章按本桶内新旧排序判定 */
                   var bucketPos = 0;
                   for (var p = 0; p < idx; p++) if ((rev[p].scope || "all") === (d.scope || "all")) bucketPos++;
-                   var badge = bucketPos < 10 ? '<span class="doc-badge on">AI 生效中</span>' : '<span class="doc-badge off">存档</span>';
+                   var badge = bucketPos < 10 ? '<span class="doc-badge on">AI 生效中</span>' : '<span class="doc-badge off">存档(未生效)</span>';
                    var pinB = d.pin ? ' <span class="doc-badge on">置顶</span>' : "";
                    var typeB = d.type === "script" ? ' <span class="doc-badge on">话术 ' + ((d.steps || []).length) + ' 步</span>' : "";
                    var scopeB = ' <span class="doc-badge off">' + (scopeLabelOf(d.scope) || "通用") + "</span>";
+                   var bigB = (d.type !== "script" && (d.size || 0) > 36000) ? ' <span class="doc-badge warn" title="团队资料单份上限 12,000 字，超长部分会被截断">⚠ 可能超1.2万字</span>' : "";
                    return '<div class="card set-row" style="margin:0 0 6px;padding:8px 10px">' +
-                     "<span>" + pinB + badge + typeB + scopeB + " " + esc(d.name) + ' <span class="set-note">' + Math.round(d.size / 1024) + "KB</span></span>" +
+                     "<span>" + pinB + badge + typeB + scopeB + bigB + " " + esc(d.name) + ' <span class="set-note">' + Math.round(d.size / 1024) + "KB</span></span>" +
                      '<div class="set-actions" style="margin-top:6px">' +
                      '<button class="set-btn-inline ghost" data-act="shared-pin" data-key="' + esc(d.key) + '" data-pin="' + (d.pin ? "1" : "0") + '">' + (d.pin ? "取消置顶" : "📌 置顶") + "</button>" +
                      '<button class="set-btn-inline ghost" data-act="shared-view" data-key="' + esc(d.key) + '" data-name="' + esc(d.name) + '">查看</button>' +
@@ -555,7 +565,7 @@
                     var d = (j.docs || []).filter(function (x) { return x.key === k; })[0];
                     if (!d) { App.toast("资料不存在"); return; }
                     sharedPreview.innerHTML = "";
-                    showDocView(sharedPreview, d.name, d.content || "（该资料无正文）", true);
+                    showDocView(sharedPreview, d.name, d.content || "（该资料无正文）", true, 12000);
                   }).catch(function (err) { App.toast("读取失败：" + err.message); });
                } else if (t.getAttribute("data-act") === "shared-pin") {
                  var isPinned = t.getAttribute("data-pin") === "1";
@@ -582,7 +592,8 @@
                 content = String(content || "").replace(/\u0000/g, "").trim();
                 if (content.length < 20) { App.toast("没提取到有效文字：PDF 可能是扫描图片（需转文字版）；Word 请确认是 .docx"); return; }
                  var sc = (root.querySelector("#sharedScope") || {}).value || "all";
-                  if (!confirm("将上传《" + f.name + "》为团队公共资料（" + (scopeLabelOf(sc) || "通用") + "；提取到约 " + content.length + " 字）：之后所有" + (sc === "all" ? "" : (scopeLabelOf(sc) || "该") + "客户") + "的 AI 生成都会引用它（前 12,000 字，每产品线最多 10 份）。\n\n预览前 120 字：\n…" + content.slice(0, 120).replace(/\n/g, " ") + "…\n\n确认？")) return;
+                  var warnShCut = content.length > 12000 ? ("\n⚠️ 截断提醒：文档超出 12,000 字，后 " + (content.length - 12000) + " 字不会被 AI 读取！建议把最关键的价格/参数放最前面。\n") : "";
+                  if (!confirm("将上传《" + f.name + "》为团队公共资料（" + (scopeLabelOf(sc) || "通用") + "；提取到约 " + content.length + " 字）：之后所有" + (sc === "all" ? "" : (scopeLabelOf(sc) || "该") + "客户") + "的 AI 生成都会引用它（前 12,000 字，每产品线最多 10 份）。" + warnShCut + "\n预览前 120 字：\n…" + content.slice(0, 120).replace(/\n/g, " ") + "…\n\n确认？")) return;
                  Sync.sharedUpload(f.name, content, null, sc).then(function () {
                    App.toast("已上传公共资料「" + f.name + "」，全员 AI 立即生效");
                    loadShared();

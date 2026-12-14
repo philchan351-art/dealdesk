@@ -112,6 +112,7 @@
       return '<div class="outcome-row" style="margin:10px 16px 0">' +
         '<span class="outcome-chip ' + (won ? "won" : "lost") + '">' + (won ? "✓ 已成交" : "✗ 已流失" + (b.outcome.reason ? " · " + escHtml(b.outcome.reason) : "")) + "</span>" +
         '<button class="oc-clear" data-act="oc-clear">清除标记</button>' +
+        (won ? '<button class="oc-mini oc-mini-star" data-act="distill-won" type="button">⭐ 提炼金句</button>' : "") +
         '<button class="oc-mini oc-mini-pi" data-act="open-pi" type="button">📄 报价单/PI</button></div>';
     }
     return '<div class="outcome-row" style="margin:10px 16px 0">' +
@@ -870,6 +871,86 @@
          } else {
            fuQb.remove();
          }
+       });
+
+       /* v1.34.0：成交案例一键提炼为个人金句 / 团队共享案例（把销冠经验反哺给 AI） */
+       var distillBtn = root.querySelector('[data-act="distill-won"]');
+       if (distillBtn) distillBtn.addEventListener("click", function () {
+         if (!window.LLM || !LLM.configured()) { App.toast("请先在「设置 → 智能引擎」配置 AI"); return; }
+         var msgs = (b.messages || []).slice(-30);
+         if (msgs.length < 2) { App.toast("这个客户对话记录太少，至少需要 2 条对话才能提炼"); return; }
+         distillBtn.disabled = true;
+         var origTxt = distillBtn.textContent;
+         distillBtn.textContent = "提炼中…";
+         var convoTxt = msgs.map(function (m) {
+           return (m.from === "me" ? "卖家" : "客户") + "：" + String(m.text || "").slice(0, 260);
+         }).join("\n");
+         LLM.chat(
+           "你是 B2B 外贸销冠复盘专家。下面是一单真实成交客户的完整聊天记录。请提炼本单的成交关键打法与可复用英文金句，供团队 AI 后续学习。只输出严格 JSON：{\"title\":\"12字内案例标题\",\"summary\":\"本单成交关键打法与破局点（120字内）\",\"quotes\":[\"英文原话 — 中文适用场景（3到5条，必须源自卖家真实发出的句子）\"]}。",
+           "客户：" + b.name + "（" + (b.country || "未知") + "，产品：" + (b.product || "") + "，数量：" + (b.qty || "") + "）\n\n" + convoTxt,
+           { max_tokens: 1000, temp: 0.3 }
+         ).then(function (raw) {
+           distillBtn.disabled = false;
+           distillBtn.textContent = origTxt;
+           var o = null;
+           try { o = JSON.parse(raw); } catch (e) {}
+           if (!o) { var m = String(raw || "").match(/\{[\s\S]*\}/); if (m) { try { o = JSON.parse(m[0]); } catch (e2) {} } }
+           if (!o || (!o.summary && !(o.quotes && o.quotes.length))) throw new Error("提炼结果解析失败");
+           var oldM = document.getElementById("distillModalBd");
+           if (oldM) oldM.remove();
+           var quotes = Array.isArray(o.quotes) ? o.quotes : [];
+           var isAdmin = !!(window.Auth && Auth.get() && Auth.get().role === "admin");
+           var bd = document.createElement("div");
+           bd.id = "distillModalBd";
+           bd.className = "sheet-bd";
+           bd.innerHTML =
+             '<div class="sheet pi-sheet">' +
+             '<div class="sl-head"><b>⭐ 成交案例提炼 · ' + escHtml(o.title || b.name) + '</b><button type="button" class="sl-x" data-ds="x">✕</button></div>' +
+             '<div class="ds-box"><div class="ds-lbl">成交打法要点</div><div class="ds-txt">' + escHtml(o.summary || "") + '</div></div>' +
+             '<div class="ds-box"><div class="ds-lbl">可复用成交金句</div>' +
+             quotes.map(function (q) { return '<div class="ds-q">• ' + escHtml(q) + '</div>'; }).join("") +
+             '</div>' +
+             '<div class="pi-actions">' +
+             '<button type="button" class="pi-btn-wa" data-ds="save-me">💾 存入我的话术库</button>' +
+             (isAdmin && window.Sync && Sync.enabled() && Sync.sharedUpload ? '<button type="button" class="pi-btn-pdf" data-ds="save-team">🏆 沉淀给全团队 AI</button>' : '<button type="button" class="pi-btn-pdf" data-ds="copy">📋 复制案例</button>') +
+             '</div></div>';
+           document.body.appendChild(bd);
+           var fullDoc = "【成交案例 · " + (o.title || b.name) + "（" + (b.country || "") + "）】\n打法要点：" + (o.summary || "") + "\n\n成交金句：\n" + quotes.map(function (q, i) { return (i + 1) + ". " + q; }).join("\n");
+           bd.querySelector('[data-ds="x"]').addEventListener("click", function () { bd.remove(); });
+           bd.addEventListener("click", function (e) { if (e.target === bd) bd.remove(); });
+           bd.querySelector('[data-ds="save-me"]').addEventListener("click", function () {
+             var p = Store.getPersona();
+             var addT = "\n\n【成交复盘 · " + (o.title || b.name) + "】\n" + (o.summary || "");
+             var addS = "\n\n【成交金句 · " + (o.title || b.name) + "】\n" + quotes.join("\n");
+             Store.savePersona((String(p.thoughts || "") + addT).slice(0, 4000), (String(p.scripts || "") + addS).slice(0, 6000));
+             bd.remove();
+             App.toast("已存入你的个人话术库 · 以后 AI 会自动参考这单打法");
+           });
+           var teamBtn = bd.querySelector('[data-ds="save-team"]');
+           if (teamBtn) teamBtn.addEventListener("click", function () {
+             teamBtn.disabled = true;
+             teamBtn.textContent = "上传中…";
+             var sc = (window.DealDomain && DealDomain.serverScope) ? (DealDomain.serverScope(b.scope) || "all") : (b.scope || "all");
+             var docName = "成交案例-" + (o.title || b.name) + ".txt";
+             Sync.sharedUpload(docName, fullDoc, null, sc).then(function () {
+               bd.remove();
+               App.toast("已沉淀为团队共享案例 · 全团队 AI 立即学会这单打法");
+             }).catch(function (err) {
+               teamBtn.disabled = false;
+               teamBtn.textContent = "🏆 沉淀给全团队 AI";
+               App.toast("上传失败：" + String((err && err.message) || err).slice(0, 40));
+             });
+           });
+           var cpBtn = bd.querySelector('[data-ds="copy"]');
+           if (cpBtn) cpBtn.addEventListener("click", function () {
+             copyText(fullDoc);
+             bd.remove();
+           });
+         }).catch(function (err) {
+           distillBtn.disabled = false;
+           distillBtn.textContent = origTxt;
+           App.toast("提炼失败：" + String((err && err.message) || err).slice(0, 40));
+         });
        });
 
        /* v1.30.0：一键生成正式英文报价单 / PI（支持直接复制发 WhatsApp 或导出正式 PDF） */
