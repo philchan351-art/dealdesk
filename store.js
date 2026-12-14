@@ -555,6 +555,18 @@
         intentLog: [],
         updatedAt: new Date().toISOString()
       };
+      /* v1.35.0：新建客户自动继承本线默认价格底线模板（未设则为空） */
+      var defLim = (data.settings && data.settings.defaultLimit) || null;
+      if (!info.limit && defLim && (defLim.price || defLim.moq || defLim.terms || defLim.lead)) {
+        b.limit = {
+          price: defLim.price || "",
+          moq: defLim.moq || "",
+          terms: defLim.terms || "",
+          lead: defLim.lead || ""
+        };
+      } else if (info.limit) {
+        b.limit = info.limit;
+      }
       data.buyers.unshift(b);
       data.followups.unshift({
         id: "f" + Date.now(), buyerId: b.id, domainId: dom,
@@ -636,6 +648,45 @@
       if (!data.persona) data.persona = emptyPersona();
       if (!data.persona.docs) data.persona.docs = [];
       return data.persona;
+    },
+    /* v1.35.0：本业务线默认价格底线模板（新建客户自动带入，也支持一键同步到未设底线的老客户） */
+    getDefaultLimit: function () {
+      var l = (data.settings && data.settings.defaultLimit) || {};
+      return { price: l.price || "", moq: l.moq || "", terms: l.terms || "", lead: l.lead || "" };
+    },
+    saveDefaultLimit: function (lim) {
+      data.settings = data.settings || {};
+      function cleanNum(v) {
+        var s = String(v == null ? "" : v).replace(/[$,\s]/g, "").trim();
+        if (!s) return "";
+        var n = Number(s);
+        return (!isNaN(n) && n > 0) ? String(n) : "";
+      }
+      data.settings.defaultLimit = {
+        price: cleanNum(lim && lim.price),
+        moq: cleanNum(lim && lim.moq),
+        terms: cleanNum(lim && lim.terms),
+        lead: cleanNum(lim && lim.lead)
+      };
+      save();
+      return data.settings.defaultLimit;
+    },
+    applyDefaultLimitToAll: function () {
+      var defLim = this.getDefaultLimit();
+      if (!defLim.price && !defLim.moq && !defLim.terms && !defLim.lead) return 0;
+      var dom = currentDomainId();
+      var cnt = 0;
+      data.buyers.forEach(function (b) {
+        if (!b || b.outcome) return;
+        if (dom && b.domainId && b.domainId !== dom) return;
+        var cur = b.limit || {};
+        if (cur.price || cur.moq || cur.terms || cur.lead) return;
+        b.limit = { price: defLim.price, moq: defLim.moq, terms: defLim.terms, lead: defLim.lead };
+        stamp(b);
+        cnt++;
+      });
+      if (cnt) save();
+      return cnt;
     },
     /* 文字训练：保存并上云（资料文件走 /doc/upload，不经这里） */
     savePersona: function (thoughts, scripts) {

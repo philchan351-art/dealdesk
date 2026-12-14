@@ -161,6 +161,33 @@
         '<div class="set-note">每个业务员各填各的，按账号单独保存在云端，互不串味；保存后 AI 翻译、扩充、回复建议都会自动贴近你的思路和语气</div>' +
         "</div>" +
         "</div>" +
+        (function () {
+          var dl = (window.Store && Store.getDefaultLimit) ? Store.getDefaultLimit() : {};
+          var parts = [];
+          if (dl.price) parts.push("最低单价 $" + dl.price);
+          if (dl.moq) parts.push("最小 MOQ " + dl.moq);
+          if (dl.terms) parts.push("最长账期 " + dl.terms + " 天");
+          if (dl.lead) parts.push("最短交期 " + dl.lead + " 天");
+          var hasDl = parts.length > 0;
+          return '<div class="card card-pad">' +
+            '<div class="set-title" data-act="toggle-deflim" style="cursor:pointer">🛡 本线默认价格底线模板<span class="llm-dot ' + (hasDl ? "on" : "") + '" id="defLimDot"></span></div>' +
+            '<div id="defLimSummary" class="set-note" style="margin:6px 0 0">' + (hasDl ? ("已生效 · " + parts.join(" · ")) : "未设置 · 设置后新建客户自动继承，AI 严守铁律 C 不破底价") + '</div>' +
+            '<div id="defLimBody" style="display:none;margin-top:8px">' +
+            '<div class="pi-row2">' +
+            '<label class="set-lbl">最低单价 (USD)<input id="defLimPrice" class="set-inp" type="number" step="0.01" placeholder="如 205" value="' + esc(dl.price || "") + '"/></label>' +
+            '<label class="set-lbl">最小 MOQ (件/米)<input id="defLimMoq" class="set-inp" type="number" placeholder="如 100" value="' + esc(dl.moq || "") + '"/></label>' +
+            '</div>' +
+            '<div class="pi-row2">' +
+            '<label class="set-lbl">最长账期 (天)<input id="defLimTerms" class="set-inp" type="number" placeholder="如 30" value="' + esc(dl.terms || "") + '"/></label>' +
+            '<label class="set-lbl">最短交期 (天)<input id="defLimLead" class="set-inp" type="number" placeholder="如 15" value="' + esc(dl.lead || "") + '"/></label>' +
+            '</div>' +
+            '<div class="set-actions" style="margin-top:8px">' +
+            '<button type="button" class="set-btn-inline" data-act="save-deflim">保存默认底线</button>' +
+            '<button type="button" class="set-btn-inline ghost" data-act="apply-deflim">同步到未设底线客户</button>' +
+            '</div>' +
+            '<div class="set-note">不同业务线（电动行李箱 / 功能性面料）各自独立保存，互不干扰；单个客户仍可在详情页单独覆盖。</div>' +
+            '</div></div>';
+        })() +
           grp("数据") +
           /* 2026-10-15 v62：数据同步 + 智能引擎合并为一卡（两行状态 + 常用按钮），细节全收进"高级设置" */
           '<div class="card card-pad">' +
@@ -267,23 +294,60 @@
          App.toast("称呼已更新");
        });
 
-       root.querySelector('[data-act="save-persona"]').addEventListener("click", function () {
-         var thoughts = root.querySelector("#personaThoughts").value;
-         var scripts = root.querySelector("#personaScripts").value;
-         Store.savePersona(thoughts, scripts);
-         var el2 = root.querySelector("#personaStatus");
-         var pp = Store.getPersona();
-         var hasAny = !!(pp.thoughts || pp.scripts || (pp.docs && pp.docs.length));
-         if (el2) {
-           el2.textContent = hasAny && pp.updated ? "已训练 · " + new Date(pp.updated).toLocaleString("zh-CN") : "已清空";
-           el2.className = "set-note " + (hasAny ? "ok" : "");
-         }
-         var dot = root.querySelector("#personaDot");
-         if (dot) dot.className = "set-dot" + (hasAny ? " ok" : "");
-         var sum = root.querySelector("#personaSummary");
-         if (sum) sum.textContent = hasAny ? ("已训练" + (pp.updated ? " · " + new Date(pp.updated).toLocaleString("zh-CN") : "") + (pp.docs && pp.docs.length ? " · " + pp.docs.length + " 份资料" : "")) : "还没训练";
-         App.toast("已保存，AI 生成会自动贴近你的风格");
-       });
+        root.querySelector('[data-act="save-persona"]').addEventListener("click", function () {
+          var thoughts = root.querySelector("#personaThoughts").value;
+          var scripts = root.querySelector("#personaScripts").value;
+          Store.savePersona(thoughts, scripts);
+          var el2 = root.querySelector("#personaStatus");
+          var pp = Store.getPersona();
+          var hasAny = !!(pp.thoughts || pp.scripts || (pp.docs && pp.docs.length));
+          if (el2) {
+            el2.textContent = hasAny && pp.updated ? "已训练 · " + new Date(pp.updated).toLocaleString("zh-CN") : "已清空";
+            el2.className = "set-note " + (hasAny ? "ok" : "");
+          }
+          var dot = root.querySelector("#personaDot");
+          if (dot) dot.className = "set-dot" + (hasAny ? " ok" : "");
+          var sum = root.querySelector("#personaSummary");
+          if (sum) sum.textContent = hasAny ? ("已训练" + (pp.updated ? " · " + new Date(pp.updated).toLocaleString("zh-CN") : "") + (pp.docs && pp.docs.length ? " · " + pp.docs.length + " 份资料" : "")) : "还没训练";
+          App.toast("已保存，AI 生成会自动贴近你的风格");
+        });
+
+        /* v1.35.0：本线默认价格底线模板交互 */
+        var dlTog = root.querySelector('[data-act="toggle-deflim"]');
+        var dlBody = root.querySelector("#defLimBody");
+        if (dlTog && dlBody) dlTog.addEventListener("click", function () {
+          dlBody.style.display = dlBody.style.display === "none" ? "" : "none";
+        });
+        var saveDlBtn = root.querySelector('[data-act="save-deflim"]');
+        if (saveDlBtn) saveDlBtn.addEventListener("click", function () {
+          var savedLim = Store.saveDefaultLimit({
+            price: (root.querySelector("#defLimPrice") || {}).value,
+            moq: (root.querySelector("#defLimMoq") || {}).value,
+            terms: (root.querySelector("#defLimTerms") || {}).value,
+            lead: (root.querySelector("#defLimLead") || {}).value
+          });
+          var parts = [];
+          if (savedLim.price) parts.push("最低单价 $" + savedLim.price);
+          if (savedLim.moq) parts.push("最小 MOQ " + savedLim.moq);
+          if (savedLim.terms) parts.push("最长账期 " + savedLim.terms + " 天");
+          if (savedLim.lead) parts.push("最短交期 " + savedLim.lead + " 天");
+          var sumEl = root.querySelector("#defLimSummary");
+          var dotEl = root.querySelector("#defLimDot");
+          if (sumEl) sumEl.textContent = parts.length ? ("已生效 · " + parts.join(" · ")) : "已清空 · 新建客户不再自动套用底线";
+          if (dotEl) dotEl.className = "llm-dot " + (parts.length ? "on" : "");
+          App.toast(parts.length ? "默认底线已保存 · 新建客户将自动继承" : "默认底线已清空");
+        });
+        var applyDlBtn = root.querySelector('[data-act="apply-deflim"]');
+        if (applyDlBtn) applyDlBtn.addEventListener("click", function () {
+          Store.saveDefaultLimit({
+            price: (root.querySelector("#defLimPrice") || {}).value,
+            moq: (root.querySelector("#defLimMoq") || {}).value,
+            terms: (root.querySelector("#defLimTerms") || {}).value,
+            lead: (root.querySelector("#defLimLead") || {}).value
+          });
+          var n = Store.applyDefaultLimitToAll();
+          App.toast(n > 0 ? ("已同步给 " + n + " 位未设底线的活跃客户") : "所有活跃客户均已设置底线（或模板为空）");
+        });
 
         /* 话术卡片默认折叠（内容不显露），点标题展开 */
         root.querySelector('[data-act="toggle-persona"]').addEventListener("click", function () {
