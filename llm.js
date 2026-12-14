@@ -493,12 +493,12 @@
     return null;
   }
 
-  /* 该业务员自己训练的个人风格：AI 生成回复/翻译时贴近她的思路和常用话术（按账号隔离，互不串味） */
+  /* 该业务员自己训练的个人风格与避坑红线：AI 生成回复/翻译时高优先级贴近本人打法，严禁踩避坑清单（按账号隔离，互不串味） */
   function personaLine() {
     var p = (window.Store && Store.getPersona) ? Store.getPersona() : null;
     if (!p || (!p.thoughts && !p.scripts)) return "";
-    var s = "\n本账号业务员的个人风格（生成内容必须贴近这种思路与语气，不要套用别的风格）：";
-    if (p.thoughts) s += "\n谈单思路：" + p.thoughts;
+    var s = "\n【本账号业务员专属风格与避坑红线（高优先级·必须贴近本人打法，严禁踩其中的避坑清单）】";
+    if (p.thoughts) s += "\n谈单思路与避坑：" + p.thoughts;
     if (p.scripts) s += "\n常用话术/语气示例：" + p.scripts;
     return s;
   }

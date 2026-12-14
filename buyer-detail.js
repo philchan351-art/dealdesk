@@ -163,6 +163,7 @@
       '<div class="sugg-btns">' +
       '<button class="sugg-use" data-text="' + escHtml(t) + '" data-zh="' + escHtml(s.zh || "") + '">发到 WhatsApp</button>' +
       '<button class="sugg-copy" data-ctext="' + escHtml(t) + '">复制</button>' +
+      '<button type="button" class="sugg-bad" data-btext="' + escHtml(t) + '" data-bzh="' + escHtml(s.zh || "") + '" title="这条不好用 · 记入负样本让 AI 避坑">👎</button>' +
       "</div></div>" +
       '<div class="sugg-text">' + escHtml(t) + "</div>" +
       (w ? '<div class="sugg-warn">⚠ ' + escHtml(w) + " · 超出你设的底线，需你本人确认</div>" : "") +
@@ -1733,6 +1734,18 @@
             AIevt(b, "copy", { i: suggIndex(container, btn), text: btn.dataset.ctext });
             if (window.Store) Store.commit();
             copyText(btn.dataset.ctext);
+          });
+        });
+        container.querySelectorAll(".sugg-bad").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            if (btn.disabled) return;
+            AIevt(b, "rejected", { src: "ai-card", i: suggIndex(container, btn), text: btn.dataset.btext, zh: btn.dataset.bzh, stage: b.stage });
+            if (window.Store) Store.commit();
+            btn.disabled = true;
+            btn.textContent = "已避坑";
+            var card = btn.closest(".sugg");
+            if (card) card.classList.add("sugg-rejected");
+            App.toast("已记入负样本 · 下次 AI 学习会自动避开这种写法");
           });
         });
       }

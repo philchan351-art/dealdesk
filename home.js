@@ -8,6 +8,34 @@
      之后所有 AI 生成自动贴近本人风格；结果在 设置→我的思路与话术 里可看可改 ===== */
   var AUTO_MARK = "【AI 自动学习";
   var MANUAL_MARK = "【本人补充】";
+  var MIN_LEARN = 15;
+  var LEARN_CNT_KEY = "dd_learn_cnt_v1";
+
+  /* v1.33.0 全量 AI 学习闭环：收集方式①原话配对 + 方式②采纳/确认/记我发 + 负样本弃稿（✕没发 / 👎） */
+  function collectLearningData() {
+    var expandPairs = [], adopted = [], rejected = [];
+    var seenExp = {}, seenAd = {}, seenRej = {};
+    U.visibleBuyers().forEach(function (b) {
+      (b.aiEvents || []).forEach(function (e) {
+        if (!e) return;
+        var txt = String(e.text || "").trim();
+        if (e.t === "sent" && e.raw && txt) {
+          var k1 = String(e.raw).trim() + "||" + txt;
+          if (!seenExp[k1]) { seenExp[k1] = 1; seenAd[txt] = 1; expandPairs.push({ raw: String(e.raw).trim(), text: txt }); }
+        } else if ((e.t === "sent" && e.src === "ai" && txt) || (e.t === "confirmed" && txt) || (e.t === "reply" && e.via === "quicklog-me" && txt)) {
+          if (!seenAd[txt]) { seenAd[txt] = 1; adopted.push({ text: txt, zh: String(e.zh || "").trim() }); }
+        } else if (e.t === "rejected" && txt) {
+          if (!seenRej[txt]) { seenRej[txt] = 1; rejected.push({ text: txt, zh: String(e.zh || "").trim() }); }
+        }
+      });
+    });
+    expandPairs = expandPairs.slice(-40);
+    adopted = adopted.slice(-40);
+    rejected = rejected.slice(-30);
+    var pos = expandPairs.length + adopted.length;
+    var neg = rejected.length;
+    return { expandPairs: expandPairs, adopted: adopted, rejected: rejected, pos: pos, neg: neg, total: pos + neg };
+  }
 
   function collectPairs() {
     var pairs = [], seen = {};
@@ -41,33 +69,50 @@
   }
 
   function runLearn(btn) {
-    var pairs = collectPairs();
-    if (pairs.length < 30) { App.toast("还差 " + (30 - pairs.length) + " 条原话配对才够学习门槛"); return; }
+    var d = collectLearningData();
+    if (d.total < MIN_LEARN) { App.toast("还差 " + (MIN_LEARN - d.total) + " 条实战反馈（发消息或点👎避坑都算）才够学习门槛"); return; }
     btn.disabled = true;
-    btn.textContent = "学习中…（约 10 秒）";
-    var lines = pairs.map(function (e, i) {
-      return (i + 1) + ". 我的原话（中文意图）：" + String(e.raw).slice(0, 120) + "\n   实际发给客户：" + String(e.text || "").slice(0, 220);
-    }).join("\n");
+    btn.textContent = "深度学习中…（约 12 秒）";
+    var blocks = [];
+    if (d.expandPairs.length) {
+      blocks.push("【一、业务员中文意图 → 实际发送（核心偏好）】\n" + d.expandPairs.map(function (e, i) {
+        return (i + 1) + ". 意图：" + e.raw.slice(0, 100) + "\n   实发：" + e.text.slice(0, 200);
+      }).join("\n"));
+    }
+    if (d.adopted.length) {
+      blocks.push("【二、业务员采纳或亲手发出的回复（认可的表达风格）】\n" + d.adopted.map(function (e, i) {
+        return (i + 1) + ". " + e.text.slice(0, 200);
+      }).join("\n"));
+    }
+    if (d.rejected.length) {
+      blocks.push("【三、业务员明确弃用的回复（负样本·绝对不喜欢/不要这样写）】\n" + d.rejected.map(function (e, i) {
+        return (i + 1) + ". " + e.text.slice(0, 200);
+      }).join("\n"));
+    }
     LLM.chat(
-      "你是外贸业务员风格分析师。下面是一批真实记录，每条=「我的原话」（业务员自己写的中文意图）+「实际发给客户」（最终被业务员接受并发出的英文消息）。请提炼这位业务员的谈单思路和他真实常用的话术，供 AI 以后模仿他的风格。只输出严格 JSON：{\"thoughts\":\"...\",\"scripts\":\"...\"}。要求：thoughts 300 字以内，写他的谈单节奏与习惯（先做什么、后做什么、怎么推进）；scripts 600 字以内，从「实际发给客户」里摘取他常用的开头、报价、催单、跟进句式，贴近原文，禁止编造他没出现过的说法。",
-      lines,
-      { max_tokens: 1200, temp: 0.3 }
+      "你是顶级 B2B 外贸业务员风格分析师。下面是一位业务员的真实聊天样本（含他采纳发出的正样本，以及他明确弃用的负样本）。请提炼他的专属谈单风格与避坑红线，供 AI 以后严格模仿他的打法。只输出严格 JSON：{\"thoughts\":\"...\",\"scripts\":\"...\",\"avoid\":\"...\"}。要求：1) thoughts（300 字以内）：写他的谈单节奏、推进习惯、偏好句长与语气；2) scripts（600 字以内）：从正样本里摘取他真实常用的开头、报价、跟进、逼单句式，贴近原文，严禁编造；3) avoid（250 字以内）：从负样本反推他讨厌的写法、雷区词或冗余套话（逐条用短句写出「禁止…」），没有负样本时返回空字符串。",
+      blocks.join("\n\n"),
+      { max_tokens: 1400, temp: 0.3 }
     ).then(function (t) {
       var o = parseObj(t);
-      if (!o || (!o.thoughts && !o.scripts)) throw new Error("学习结果无法解析");
+      if (!o || (!o.thoughts && !o.scripts && !o.avoid)) throw new Error("学习结果无法解析");
       var p = Store.getPersona();
       var date = new Date().toLocaleDateString("zh-CN");
-      var autoT = AUTO_MARK + " · " + date + "】\n" + String(o.thoughts || "").trim();
+      var avoidTxt = String(o.avoid || "").trim();
+      var autoT = AUTO_MARK + " · " + date + " · 正" + d.pos + "/负" + d.neg + "】\n" +
+        String(o.thoughts || "").trim() +
+        (avoidTxt ? "\n\n【避坑清单·业务员曾弃用，严禁再犯】\n" + avoidTxt : "");
       var autoS = AUTO_MARK + " · " + date + "】\n" + String(o.scripts || "").trim();
       var manualT = mergeOld(p.thoughts), manualS = mergeOld(p.scripts);
       var newT = autoT + (manualT ? "\n\n" + MANUAL_MARK + "\n" + manualT : "");
       var newS = autoS + (manualS ? "\n\n" + MANUAL_MARK + "\n" + manualS : "");
       Store.savePersona(newT.slice(0, 4000), newS.slice(0, 6000));
-      App.toast("已学会你的风格 · 以后 AI 都按你的方式说话（设置里可改）");
+      try { localStorage.setItem(LEARN_CNT_KEY, String(d.total)); } catch (e2) {}
+      App.toast("AI 大脑已进化（融合 " + d.pos + " 条采纳 + " + d.neg + " 条避坑）· 设置里随时可微调");
       App.refresh();
     }).catch(function (err) {
       btn.disabled = false;
-      btn.textContent = "✦ 开始风格自动学习";
+      btn.textContent = "✦ 开始全量风格学习";
       App.toast("学习失败：" + String((err && err.message) || err).slice(0, 40));
     });
   }
@@ -148,22 +193,29 @@
       var greet = hour < 11 ? "早上好" : hour < 13 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
       var dStr = (now.getMonth() + 1) + "月" + now.getDate() + "日 " + ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][now.getDay()];
       var myName = (Store.getSettings() || {}).name || "Cherry";
-      /* AI 学习进度：统计本账号真实消息里的原话配对（sent 且带 raw），用于提示离 ②/④ 的门槛还差多少 */
-      var learned = U.visibleBuyers().reduce(function (s, b) { return s + (b.aiEvents || []).filter(function (e) { return e.t === "sent" && e.raw; }).length; }, 0);
+      /* AI 全量学习进度（v1.33.0）：方式① + 方式②采纳 + 负样本避坑全部计入，满 15 条可学，新增 ≥10 条自动提醒升级 */
+      var lData = collectLearningData();
+      var lastLearnCnt = 0;
+      try { lastLearnCnt = parseInt(localStorage.getItem(LEARN_CNT_KEY) || "0", 10) || 0; } catch (e3) {}
+      var newSince = Math.max(0, lData.total - lastLearnCnt);
       var pNow = (window.Store && Store.getPersona) ? Store.getPersona() : null;
       var trained = !!(pNow && pNow.updated && String(pNow.thoughts || "").indexOf(AUTO_MARK) >= 0);
       var llmOn = !!(window.LLM && LLM.configured());
       var bannerBase = '<div style="margin:0 16px 12px;padding:10px 12px;border-radius:10px;background:#EAF5F0;border:1px solid #CDE7DC;color:#0F5138;font-size:13px;line-height:1.5">';
        var learnHtml;
-       /* 2026-10-18（B6）：一行说清状态，长说明收进设置页 */
        if (!llmOn) {
-         learnHtml = bannerBase + "<b>AI 学习</b> · 先在「设置 → 智能引擎」配置 AI，再攒原话配对学你的风格</div>";
-       } else if (learned < 30) {
-         learnHtml = bannerBase + "<b>AI 学习</b> · 原话配对 <b>" + learned + "</b>/30 · 攒法：写中文意图 → AI 扩充 → 发送（详见设置）</div>";
+         learnHtml = bannerBase + "<b>AI 全量学习</b> · 先在「设置 → 智能引擎」配置 AI，聊单发消息/点👎避坑即可自动攒样本</div>";
+       } else if (lData.total < MIN_LEARN) {
+         learnHtml = bannerBase + "<b>AI 全量学习</b> · 已攒 <b>" + lData.total + "</b>/" + MIN_LEARN + " 条（采纳 " + lData.pos + " · 避坑 " + lData.neg + "）· 方式①/②发消息或点建议卡 👎 都自动计入</div>";
        } else {
-         var btnLabel = trained ? "再学一次（用新消息刷新）" : "✦ 开始风格自动学习";
-         learnHtml = bannerBase + "<b>AI 学习</b> · " + (trained ? "已学会你的风格（累计 <b>" + learned + "</b> 对）" : "已攒够 <b>" + learned + "</b> 对") +
-           '<div style="margin-top:6px"><button type="button" data-act="start-learn" style="background:#0E5E4A;color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:700">' + btnLabel +
+         var needUpgrade = trained && newSince >= 10;
+         var btnLabel = needUpgrade
+           ? ("✦ 新增 " + newSince + " 条反馈 · 点此进化 AI")
+           : (trained ? "↻ 重新提炼风格与避坑" : "✦ 开始全量风格学习");
+         var btnBg = needUpgrade ? "#C77F1B" : "#0E5E4A";
+         learnHtml = bannerBase + "<b>AI 全量学习</b> · " +
+           (trained ? "已学会你的风格与避坑（累计 <b>" + lData.pos + "</b> 采纳 + <b>" + lData.neg + "</b> 避坑）" : "已攒够 <b>" + lData.total + "</b> 条实战样本（采纳 " + lData.pos + " · 避坑 " + lData.neg + "）") +
+           '<div style="margin-top:6px"><button type="button" data-act="start-learn" style="background:' + btnBg + ';color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:700;cursor:pointer">' + btnLabel +
            '</button></div></div>';
        }
       var isAdmin = !!(window.Auth && Auth.get() && Auth.get().role === "admin");
