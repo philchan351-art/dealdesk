@@ -25,6 +25,9 @@
   var _chatPos = { id: null, top: 0, atBottom: true }; /* 2026-10-18（Phil「页面自己跳上跳下」）：聊天滚动位置跨重渲染记忆 */ // 防重入：同一文本正在翻译时不重复发起
   var _bdGen = 0;      /* 2026-10-18：init 代际号——被新一轮渲染取代后，遗留的 rAF 回调不得再执行（旧渲染的滚动会把新画面拽乱） */
   var scriptCache = { key: "", ts: 0, j: null }; /* 2026-10-18（A7）：话术数据 60s 缓存——同页刷新不重复请求 */
+  var scriptFold = {}; /* v1.30.0：新客话术折叠状态（按买家 id 记忆） */
+  var photoFold = {};  /* v1.30.0：产品照片折叠状态（按买家 id 记忆） */
+  var pendingFuBar = null; /* v1.30.0：点完「✓ 已发」后弹出的 1 秒顺手排跟进条 */
   /* 2026-10-31（Phil「新客话术要按照语言自动翻译」）：话术译文缓存——键=话术key+步+语言+正文哈希
      （换版/改数字/换客户名自动失效），首次 2-5s 翻译，之后重发同一步秒出 */
   var scriptTrans = {};
@@ -105,11 +108,13 @@
       var won = b.outcome.status === "won";
       return '<div class="outcome-row" style="margin:10px 16px 0">' +
         '<span class="outcome-chip ' + (won ? "won" : "lost") + '">' + (won ? "✓ 已成交" : "✗ 已流失" + (b.outcome.reason ? " · " + escHtml(b.outcome.reason) : "")) + "</span>" +
-        '<button class="oc-clear" data-act="oc-clear">清除标记</button></div>';
+        '<button class="oc-clear" data-act="oc-clear">清除标记</button>' +
+        '<button class="oc-mini oc-mini-pi" data-act="open-pi" type="button">📄 报价单/PI</button></div>';
     }
     return '<div class="outcome-row" style="margin:10px 16px 0">' +
       '<button class="oc-mini" data-act="oc-won">✓ 成交</button>' +
-      '<button class="oc-mini oc-mini-lost" data-act="oc-lost">✗ 流失</button></div>';
+      '<button class="oc-mini oc-mini-lost" data-act="oc-lost">✗ 流失</button>' +
+      '<button class="oc-mini oc-mini-pi" data-act="open-pi" type="button">📄 报价单/PI</button></div>';
   }
 
   /* 埋点：记录谈单行为事件（学习层原料），每个买家保留最近 200 条 */
@@ -344,6 +349,16 @@
         importHtml +
         '<button class="wa-qpaste" data-act="quick-paste" type="button">📋 粘贴刚复制的客户消息 · 秒翻中文 + 出招</button>' +
         '<div class="wa-msgs zh-on" id="waMsgs">' + msgHtml + "</div>" +
+        (pendingFuBar && pendingFuBar.buyerId === b.id && (Date.now() - pendingFuBar.ts < 90000)
+          ? '<div class="fu-quickbar" id="fuQuickBar">' +
+            '<span class="fu-qb-txt">🔔 已发送 · 顺手排个跟进？</span>' +
+            '<div class="fu-qb-btns">' +
+            '<button type="button" class="fu-qb-btn" data-fu-d="1">明天</button>' +
+            '<button type="button" class="fu-qb-btn fu-qb-hot" data-fu-d="3">3 天后</button>' +
+            '<button type="button" class="fu-qb-btn" data-fu-d="7">1 周后</button>' +
+            '<button type="button" class="fu-qb-skip" data-fu-d="-1">跳过</button>' +
+            '</div></div>'
+          : "") +
         optHtml +
         '<div class="wa-logrow"><button class="log-img-btn" data-act="log-img" type="button" title="附图（最多 3 张）">📷</button>' +
         '<textarea id="logBuyer" rows="3" placeholder="记一句 / 发图（客户说的·你发的，可多行写完整，如：已报价 EXW 222）"></textarea>' +
@@ -824,6 +839,7 @@
          var idx = +el.getAttribute("data-idx");
           if (el.getAttribute("data-act") === "h-y") {
             if (b.messages[idx]) { b.messages[idx].status = "sent"; b.messages[idx].sentAt = new Date().toISOString(); /* 2026-10-18（阶段一）：确认已发=反应计时起点 */ AIevt(b, "confirmed", { text: b.messages[idx].text, stage: b.stage }); }
+            pendingFuBar = { buyerId: b.id, ts: Date.now() };
           } else {
            /* 埋点：「✕ 没发」＝建议被弃用的负样本，必须先留痕再删；「删除记录」属数据清理，不记 */
            if (el.getAttribute("data-act") === "h-n" && b.messages[idx]) {
@@ -833,6 +849,138 @@
          }
          if (window.Store) Store.commit();
          App.refresh();
+       });
+
+       /* v1.30.0：点完「✓ 已发」后的 1 秒顺手排跟进条 */
+       var fuQb = root.querySelector("#fuQuickBar");
+       if (fuQb) fuQb.addEventListener("click", function (e) {
+         var btn = e.target && e.target.closest ? e.target.closest("[data-fu-d]") : null;
+         if (!btn) return;
+         var d = parseInt(btn.getAttribute("data-fu-d"), 10);
+         pendingFuBar = null;
+         if (d >= 0 && window.Store && Store.addFollowup) {
+           var actTxt = (b.stage >= Mock.QUOTE_STAGE) ? "跟进报价与下单意向" : "跟进客户回复";
+           Store.addFollowup(b.id, actTxt, d);
+           App.toast("已排跟进：" + actTxt + "（" + U.dueLabel(d).text + "）");
+           App.refresh();
+         } else {
+           fuQb.remove();
+         }
+       });
+
+       /* v1.30.0：一键生成正式英文报价单 / PI（支持直接复制发 WhatsApp 或导出正式 PDF） */
+       var openPiBtn = root.querySelector('[data-act="open-pi"]');
+       if (openPiBtn) openPiBtn.addEventListener("click", function () {
+         var oldPi = document.getElementById("piModalBd");
+         if (oldPi) oldPi.remove();
+         var nowD = new Date();
+         var ymd = nowD.getFullYear() + String(nowD.getMonth() + 1).padStart(2, "0") + String(nowD.getDate()).padStart(2, "0");
+         var piNo = "PI-" + ymd + "-" + String(nowD.getTime()).slice(-4);
+         var isFab = !!(window.DealDomain && DealDomain.currentId && DealDomain.currentId() === "functional-fabric");
+         var stS = (window.Store && Store.getSettings) ? (Store.getSettings() || {}) : {};
+         var seller = stS.name || (window.Auth && Auth.get() && Auth.get().name) || "Sales Team";
+         var defProd = (b.product && b.product !== "待确认") ? b.product : (isFab ? "Functional Fabric (Custom Spec)" : "TITAN-X Electric Rideable Suitcase");
+         var defQty = (b.qty && b.qty !== "待确认") ? b.qty : (isFab ? "1000 meters" : "100 pcs");
+         var numQty = parseFloat(String(defQty).replace(/,/g, "")) || 100;
+         var defPrice = (Number(b.amount) > 0 && numQty > 0) ? (Math.round((Number(b.amount) / numQty) * 100) / 100) : (isFab ? "" : "222");
+         var bd = document.createElement("div");
+         bd.id = "piModalBd";
+         bd.className = "sheet-bd";
+         bd.innerHTML =
+           '<div class="sheet pi-sheet">' +
+           '<div class="sl-head"><b>📄 正式英文报价单 / PI</b><button type="button" class="sl-x" data-pi="x">✕</button></div>' +
+           '<div class="pi-form">' +
+           '<div class="pi-row2"><label>单号<input id="piNo" class="set-inp" value="' + escHtml(piNo) + '"/></label>' +
+           '<label>贸易条款<select id="piTerm" class="set-inp"><option value="EXW">EXW</option><option value="FOB">FOB</option><option value="CIF">CIF</option><option value="DDP">DDP</option></select></label></div>' +
+           '<label>客户 / 公司<input id="piBuyer" class="set-inp" value="' + escHtml(b.name + (b.company && b.company !== "待确认" ? " / " + b.company : "") + (b.country ? " (" + b.country + ")" : "")) + '"/></label>' +
+           '<label>产品型号 / 规格<input id="piProd" class="set-inp" value="' + escHtml(defProd) + '"/></label>' +
+           '<div class="pi-row2"><label>数量<input id="piQty" class="set-inp" value="' + escHtml(defQty) + '"/></label>' +
+           '<label>单价 (USD)<input id="piPrice" class="set-inp" type="number" step="0.01" placeholder="如 222" value="' + escHtml(String(defPrice)) + '"/></label></div>' +
+           '<div class="pi-row2"><label>交期<input id="piLead" class="set-inp" value="15-20 working days"/></label>' +
+           '<label>有效期<input id="piValid" class="set-inp" value="15 days"/></label></div>' +
+           '<label>付款条款<input id="piPay" class="set-inp" value="30% T/T deposit, 70% balance before shipment"/></label>' +
+           '<label>备注（可选）<input id="piNote" class="set-inp" placeholder="如：Custom logo included / OEM carton"/></label>' +
+           '</div>' +
+           '<div class="pi-total" id="piTotal">总计：请填写单价</div>' +
+           '<div class="pi-actions">' +
+           '<button type="button" class="pi-btn-wa" data-pi="copy-wa">📋 复制英文发 WhatsApp</button>' +
+           '<button type="button" class="pi-btn-pdf" data-pi="pdf">🖨️ 导出正式 PDF</button>' +
+           '</div></div>';
+         document.body.appendChild(bd);
+         function gv(id) { var el = bd.querySelector("#" + id); return el ? el.value.trim() : ""; }
+         function calcTotal() {
+           var q = parseFloat(gv("piQty").replace(/,/g, "")) || 0;
+           var p = parseFloat(gv("piPrice")) || 0;
+           var tot = q > 0 && p > 0 ? Math.round(q * p * 100) / 100 : 0;
+           var el = bd.querySelector("#piTotal");
+           if (el) el.textContent = tot > 0 ? ("总金额：USD $" + tot.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : "总金额：填写单价后自动计算";
+           return { q: q, p: p, tot: tot };
+         }
+         calcTotal();
+         bd.querySelector("#piQty").addEventListener("input", calcTotal);
+         bd.querySelector("#piPrice").addEventListener("input", calcTotal);
+         function buildText() {
+           var c = calcTotal();
+           var totStr = c.tot > 0 ? ("USD $" + c.tot.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : "TBD";
+           var pStr = c.p > 0 ? ("USD $" + c.p) : "TBD";
+           var lines = [
+             "PROFORMA INVOICE / QUOTATION",
+             "No.: " + gv("piNo") + " | Date: " + nowD.toISOString().slice(0, 10),
+             "Buyer: " + gv("piBuyer"),
+             "--------------------------------",
+             "Product: " + gv("piProd"),
+             "Quantity: " + gv("piQty"),
+             "Unit Price (" + gv("piTerm") + "): " + pStr,
+             "Total Amount: " + totStr,
+             "--------------------------------",
+             "Lead Time: " + gv("piLead"),
+             "Payment: " + gv("piPay"),
+             "Validity: " + gv("piValid")
+           ];
+           if (gv("piNote")) lines.push("Remarks: " + gv("piNote"));
+           lines.push("Prepared by: " + seller);
+           return lines.join("\n");
+         }
+         bd.querySelector('[data-pi="x"]').addEventListener("click", function () { bd.remove(); });
+         bd.addEventListener("click", function (e) { if (e.target === bd) bd.remove(); });
+         bd.querySelector('[data-pi="copy-wa"]').addEventListener("click", function () {
+           var txt = buildText();
+           if (navigator.clipboard && navigator.clipboard.writeText) {
+             navigator.clipboard.writeText(txt).then(function () {
+               App.toast("已复制英文报价单 · 可直接粘贴到 WhatsApp 发送");
+             }).catch(function () { App.toast("请手动复制"); });
+           } else {
+             var ta = document.createElement("textarea");
+             ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+             document.body.appendChild(ta); ta.select();
+             try { document.execCommand("copy"); App.toast("已复制英文报价单 · 可直接粘贴到 WhatsApp 发送"); } catch (e2) {}
+             ta.remove();
+           }
+           var link = waLink(b.wa, txt);
+           if (link) { bd.remove(); location.href = link; }
+         });
+         bd.querySelector('[data-pi="pdf"]').addEventListener("click", function () {
+           var c = calcTotal();
+           var totStr = c.tot > 0 ? ("USD $" + c.tot.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : "TBD";
+           var pStr = c.p > 0 ? ("USD $" + c.p) : "TBD";
+           var w = window.open("", "_blank");
+           if (!w) { App.toast("浏览器拦截了弹窗，请点「复制英文发 WhatsApp」"); return; }
+           w.document.write(
+             '<!doctype html><html><head><meta charset="utf-8"><title>' + escHtml(gv("piNo")) + '</title>' +
+             '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:32px;color:#1a1a1a;max-width:760px;margin:0 auto}h1{font-size:22px;margin:0 0 4px;letter-spacing:.5px}.sub{color:#666;font-size:13px;margin-bottom:24px}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{border:1px solid #d9d9d9;padding:10px 12px;text-align:left;font-size:14px}th{background:#f7f5ef}.tot{font-size:16px;font-weight:700;text-align:right;margin-top:12px}.terms{margin-top:20px;font-size:13px;line-height:1.8;color:#333;background:#fafafa;padding:14px;border-radius:8px}@media print{.noprint{display:none}}</style></head><body>' +
+             '<h1>PROFORMA INVOICE / QUOTATION</h1>' +
+             '<div class="sub">PI No.: <b>' + escHtml(gv("piNo")) + '</b> &nbsp;|&nbsp; Date: ' + nowD.toISOString().slice(0, 10) + ' &nbsp;|&nbsp; Prepared by: ' + escHtml(seller) + '</div>' +
+             '<p><b>To Buyer:</b> ' + escHtml(gv("piBuyer")) + (b.wa ? '<br/><b>WhatsApp:</b> ' + escHtml(b.wa) : '') + '</p>' +
+             '<table><thead><tr><th>Product / Specification</th><th>Quantity</th><th>Unit Price (' + escHtml(gv("piTerm")) + ')</th><th>Amount</th></tr></thead>' +
+             '<tbody><tr><td>' + escHtml(gv("piProd")) + '</td><td>' + escHtml(gv("piQty")) + '</td><td>' + escHtml(pStr) + '</td><td><b>' + escHtml(totStr) + '</b></td></tr></tbody></table>' +
+             '<div class="tot">Total Amount (' + escHtml(gv("piTerm")) + '): ' + escHtml(totStr) + '</div>' +
+             '<div class="terms"><b>Terms & Conditions:</b><br/>• Lead Time: ' + escHtml(gv("piLead")) + '<br/>• Payment Terms: ' + escHtml(gv("piPay")) + '<br/>• Quotation Validity: ' + escHtml(gv("piValid")) + (gv("piNote") ? '<br/>• Remarks: ' + escHtml(gv("piNote")) : '') + '</div>' +
+             '<p class="noprint" style="margin-top:24px;text-align:center"><button onclick="window.print()" style="padding:10px 22px;font-size:15px;border-radius:8px;border:none;background:#1a1a1a;color:#fff;cursor:pointer">🖨️ 保存 PDF / 打印</button></p>' +
+             '</body></html>'
+           );
+           w.document.close();
+           setTimeout(function () { try { w.print(); } catch (e3) {} }, 250);
+         });
        });
 
       function scrollDown() {
@@ -1225,12 +1373,17 @@
               /* 2026-10-20（v1.2.7，Phil）：只有一套话术时名称原来不显示（只在多套并存时分行标注）
                  → 单一话术的完整名称直接进卡头，随时可见是哪套剧本 */
               var singleName = (scripts.length === 1 && scripts[0].name) ? scripts[0].name : "新客话术";
-              var html = '<div class="card ctx-card" style="margin:12px 16px 0">' +
-                '<div class="ctx-head"><span class="ctx-title">📜 ' + escHtml(singleName) + '（' + sent + "/" + total + '）</span>' +
-                '<span class="ctx-hint">' + (scripts.length > 1 ? scripts.length + " 套 · " : "") + "点选一段 → 下方发送</span></div>" +
-                 (isNew ? '<div class="sp-hint">💡 新客户首谈：按编号顺序一段段发（客户回一段你再发下一段）。署名自动换成你的名字；客户以后问参数，选中对应那步再发即可。</div>' : "") +
-                 (scopeFallback ? '<div class="sp-hint">ℹ 该产品线暂无专属剧本，下面是现有剧本，可直接使用（需要专属版本请管理员上传并把产品线设为该线或「通用」）。</div>' : "") +
-                '<div class="sp-body">';
+              if (scriptFold[b.id] === undefined) {
+                /* v1.30.0：话术已全发完，或老客户（已有 ≥4 条消息）默认收起，省手机滑动；点标题随时展开 */
+                scriptFold[b.id] = (total > 0 && sent >= total) || (b.messages || []).length >= 4;
+              }
+              var folded = !!scriptFold[b.id];
+              var html = '<div class="card ctx-card' + (folded ? ' card-folded' : '') + '" style="margin:12px 16px 0">' +
+                '<div class="ctx-head ctx-toggle" data-act="sp-fold"><span class="ctx-title">📜 ' + escHtml(singleName) + '（' + sent + "/" + total + '）</span>' +
+                '<span class="fold-pill">' + (folded ? "展开 ▾" : "收起 ▴") + '</span></div>' +
+                 (folded ? "" : (isNew ? '<div class="sp-hint">💡 新客户首谈：按编号顺序一段段发（客户回一段你再发下一段）。署名自动换成你的名字；客户以后问参数，选中对应那步再发即可。</div>' : "")) +
+                 (folded ? "" : (scopeFallback ? '<div class="sp-hint">ℹ 该产品线暂无专属剧本，下面是现有剧本，可直接使用（需要专属版本请管理员上传并把产品线设为该线或「通用」）。</div>' : "")) +
+                '<div class="sp-body"' + (folded ? ' style="display:none"' : '') + '>';
                 scripts.forEach(function (d, si) {
                   var snt = progOf(d);
                  if (scripts.length > 1) html += '<div class="sp-setname">' + escHtml(d.name || "话术 " + (si + 1)) + "</div>";
@@ -1252,6 +1405,11 @@
                   (selSt ? "📤 发到 WhatsApp · 第 " + (sel.i + 1) + " 段" : "📤 发到 WhatsApp") +
                   "</button></div></div>";
                box.innerHTML = html;
+               var spFoldEl = box.querySelector('[data-act="sp-fold"]');
+               if (spFoldEl) spFoldEl.addEventListener("click", function () {
+                 scriptFold[b.id] = !scriptFold[b.id];
+                 renderCard();
+               });
                box.querySelectorAll(".sp-chip").forEach(function (ch) {
                 ch.addEventListener("click", function () {
                   sel = { si: +ch.getAttribute("data-si"), i: +ch.getAttribute("data-i") };
@@ -1352,10 +1510,17 @@
             function renderCard() {
               var cnt = selItems().length;
               var allOn = cnt === flat.length && cnt > 0;
-              var html = '<div class="card ctx-card" style="margin:12px 16px 0">' +
-                '<div class="ctx-head"><span class="ctx-title">📷 ' + escHtml(data.name || "产品照片") + '</span>' +
-                '<label class="ph-all"><input type="checkbox" data-act="ph-all"' + (allOn ? " checked" : "") + "/> 全选</label></div>" +
-                '<div class="sp-body">';
+              if (photoFold[b.id] === undefined) {
+                /* v1.30.0：已有对话的客户默认收起产品照片，需要发图时点标题 1 秒展开 */
+                photoFold[b.id] = (b.messages || []).length >= 1;
+              }
+              var pFolded = !!photoFold[b.id];
+              var html = '<div class="card ctx-card' + (pFolded ? ' card-folded' : '') + '" style="margin:12px 16px 0">' +
+                '<div class="ctx-head ctx-toggle" data-act="ph-fold"><span class="ctx-title">📷 ' + escHtml(data.name || "产品照片") + '（' + flat.length + ' 张）</span>' +
+                '<span class="ph-head-r">' +
+                '<label class="ph-all"' + (pFolded ? ' style="display:none"' : '') + '><input type="checkbox" data-act="ph-all"' + (allOn ? " checked" : "") + "/> 全选</label>" +
+                '<span class="fold-pill">' + (pFolded ? "展开 ▾" : "收起 ▴") + '</span></span></div>' +
+                '<div class="sp-body"' + (pFolded ? ' style="display:none"' : '') + '>';
               html += '<div class="ph-grid">';
               /* 2026-10-18（A3）：恢复每组小标题（多选改版拍平后两组混在一起分不清）；标题占满整行 */
               var lastG = null;
@@ -1371,6 +1536,12 @@
                 (cnt ? "📷 发给本客户 · " + cnt + " 张（原生照片）" : "📷 发给本客户（先点照片选中，可多选）") + "</button>" +
                 '<button type="button" class="ph-share" data-act="ph-share">发图片链接（免选客户）</button></div></div>';
               box.innerHTML = html;
+              var phFoldEl = box.querySelector('[data-act="ph-fold"]');
+              if (phFoldEl) phFoldEl.addEventListener("click", function (e) {
+                if (e.target && e.target.closest && e.target.closest(".ph-all")) return;
+                photoFold[b.id] = !photoFold[b.id];
+                renderCard();
+              });
               box.querySelectorAll(".ph-chip").forEach(function (ch) {
                 ch.addEventListener("click", function () {
                   var n = +ch.getAttribute("data-n");

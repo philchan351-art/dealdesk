@@ -396,6 +396,7 @@
           editB.wa 等是字符串，list.map 抛 TypeError，面板渲染中断、点击无反应。值归位到第 6 参 val。 */
        field("nbCompany", "公司", "选填", null, null, isEdit ? (editB.company && editB.company !== "—" ? editB.company : "") : "") +
        field("nbWa", "WhatsApp / 电话", "+55 …（直达对话要填）", null, null, isEdit ? (editB.wa || "") : "") +
+       '<div id="nbWaDup" class="wa-dup-warn" style="display:none"></div>' +
         field("nbQty", "数量", "选填：如 500 件", null, null, isEdit ? (editB.qty != null ? String(editB.qty) : "") : "") +
         /* 2026-10-23（Phil「报过价还显示待报价」）：金额首次有真实录入入口——报价/订单金额可录可改，
            客户卡/谈单页/详情优先显示金额，没录的按阶段证据显示"已报价/未报价" */
@@ -424,9 +425,60 @@
     function closeIt() { bd.hidden = true; }
     bd.querySelector('[data-act="x"]').addEventListener("click", closeIt);
     bd.onclick = function (e) { if (e.target === bd) closeIt(); };
+
+    /* v1.30.0：WhatsApp / 电话防重检测（录入已有号码时提醒并支持 1 秒跳去原档案，防撞单/重复建档） */
+    function normDigits(s) { return String(s || "").replace(/\D/g, ""); }
+    function findDupByWa(waVal) {
+      var d = normDigits(waVal);
+      if (d.length < 7) return null;
+      var list = (window.U && U.visibleBuyers) ? U.visibleBuyers() : ((window.Mock && Mock.buyers) || []);
+      for (var i = 0; i < list.length; i++) {
+        var x = list[i];
+        if (!x || (isEdit && editB && x.id === editB.id)) continue;
+        var xd = normDigits(x.wa);
+        if (xd.length < 7) continue;
+        if (xd === d || (d.length >= 9 && xd.length >= 9 && xd.slice(-9) === d.slice(-9))) return x;
+      }
+      return null;
+    }
+    var dupBypass = false;
+    var waInp = bd.querySelector("#nbWa");
+    var waDupEl = bd.querySelector("#nbWaDup");
+    function checkWaDup() {
+      if (!waInp || !waDupEl) return null;
+      var dup = findDupByWa(waInp.value);
+      if (!dup) {
+        waDupEl.style.display = "none";
+        waDupEl.innerHTML = "";
+        dupBypass = false;
+        return null;
+      }
+      var stg = (window.Mock && Mock.STAGES && Mock.STAGES[dup.stage]) || "跟进中";
+      waDupEl.style.display = "";
+      waDupEl.innerHTML =
+        '<span>⚠ 该号码已在库里：<b>' + escHtml(dup.name) + '</b>（' + escHtml(stg) + '）</span>' +
+        '<button type="button" class="wa-dup-go" data-dup-id="' + escHtml(dup.id) + '">打开原客户 ›</button>';
+      var goBtn = waDupEl.querySelector(".wa-dup-go");
+      if (goBtn) goBtn.addEventListener("click", function () {
+        closeIt();
+        App.go("buyer", dup.id);
+      });
+      return dup;
+    }
+    if (waInp) {
+      waInp.addEventListener("input", function () { dupBypass = false; checkWaDup(); });
+      waInp.addEventListener("blur", checkWaDup);
+    }
+
     bd.querySelector('[data-act="save"]').addEventListener("click", function () {
       var name = v("nbName"), country = normCountry(v("nbCountry"));
       if (!name || !country) { App.toast("姓名和国家必填"); return; }
+      var dup = checkWaDup();
+      if (dup && !dupBypass) {
+        dupBypass = true;
+        App.toast("⚠ 号码与「" + dup.name + "」重复：点上方直接打开，或再点一次保存仍要新建", 4500);
+        return;
+      }
       var rawAmt = v("nbAmount").replace(/[$,\s]/g, "");
       if (rawAmt && (isNaN(Number(rawAmt)) || Number(rawAmt) < 0)) { App.toast("金额格式不对，请填纯数字（如 111000）"); return; }
       var scopeVal = document.getElementById("nbScope") ? document.getElementById("nbScope").value : "";

@@ -404,3 +404,26 @@
   transition:transform .12s,background-color .15s;
 }
 .wa-qpaste:active{transform:scale(.98)}
+/* v1.30.0：新客话术/产品照片可折叠 + 1秒顺手排跟进条 + 报价单PI弹窗 + 号码防重提醒 */
+.ctx-toggle{cursor:pointer;user-select:none}
+.card-folded{padding-top:10px;padding-bottom:10px}
+.card-folded .ctx-head{margin-bottom:0}
+.ph-head-r{display:inline-flex;align-items:center;gap:8px}
+.fold-pill{font-size:11px;font-weight:600;color:#8a6d1a;background:#FFF7E8;border:1px solid #F0D590;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.fu-quickbar{margin:8px 10px 4px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,#FFF8E6,#FFF2D2);border:1px solid #EBC96E;display:flex;flex-direction:column;gap:8px}
+.fu-qb-txt{font-size:12px;font-weight:600;color:#5B3D08}
+.fu-qb-btns{display:flex;gap:6px;flex-wrap:wrap}
+.fu-qb-btn{flex:1;min-width:60px;padding:7px 8px;border-radius:9px;border:1px solid #DFC27A;background:#fff;color:#4A3208;font-size:12px;font-weight:600;cursor:pointer}
+.fu-qb-btn.fu-qb-hot{background:#EFB530;border-color:#D89C1B;color:#2B1B04}
+.fu-qb-skip{padding:7px 10px;border-radius:9px;border:none;background:transparent;color:#8A7A5A;font-size:12px;cursor:pointer}
+.oc-mini-pi{background:#EEF5FF!important;color:#1D56B8!important;border:1px solid #C6DCFF!important;margin-left:auto}
+.pi-sheet{max-height:88vh;overflow-y:auto}
+.pi-form{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.pi-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5A625E;font-weight:600}
+.pi-row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pi-total{margin:12px 0;padding:10px 12px;border-radius:10px;background:#FBF7EF;border:1px solid #EFE4CC;font-size:14px;font-weight:700;color:#2B1B04;text-align:right}
+.pi-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.pi-btn-wa{padding:11px 10px;border-radius:11px;border:none;background:#128A5F;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+.pi-btn-pdf{padding:11px 10px;border-radius:11px;border:1px solid #D5CEC0;background:#fff;color:#222;font-size:13px;font-weight:700;cursor:pointer}
+.wa-dup-warn{margin:-4px 0 8px;padding:8px 10px;border-radius:10px;background:#FFF4E5;border:1px solid #F3B36B;color:#8C4500;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.wa-dup-go{padding:4px 9px;border-radius:8px;border:none;background:#D97706;color:#fff;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
