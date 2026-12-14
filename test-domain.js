@@ -217,10 +217,10 @@ ok("行李箱域：客户 scope 原样送服务端（现网不变）", eScooter.
 ok("行李箱域：scope 为空仍送空（不发该头，落 any 包 = 现网行为）", eScooter.serverScope({ scope: "" }) === "");
 ok("行李箱域：资料注入允许", eScooter.docsAllowed() === true);
 ok("面料域：无论客户 scope 填什么，一律送 fabric（不给落 any 包的机会）", f.DealDomain.serverScope({ scope: "" }) === "fabric" && f.DealDomain.serverScope({ scope: "functional" }) === "fabric");
-ok("面料域：服务端未上线 fabric → docsAllowed=false（客户端改发 nodocs:1）", f.DealDomain.docsAllowed() === false);
+ok("面料域：FC 已上线 fabric 独立隔离包 → docsAllowed=true（正式放行面料资料注入）", f.DealDomain.docsAllowed() === true);
 const flipPack = JSON.parse(safe(f.DealDomain.get("functional-fabric")));
-flipPack.serverLineReady = true; /* 模拟 FC 已加第四条产品线 */
-ok("FC 上线后翻一个开关即放行，无需改代码", f.DealDomain.docsAllowed(flipPack) === true);
+flipPack.serverLineReady = false; /* 反向锁：若某新域服务端未就绪，仍强制拦截防污染 */
+ok("未就绪域开关为 false 时仍强制拦下资料注入", f.DealDomain.docsAllowed(flipPack) === false);
 
 console.log("\n[10] 未绑域账号：拒绝建档，且不得谎报成功");
 const n = boot(null); /* 老设备升级后的本地状态：登录态里没有 domainId */
@@ -398,7 +398,7 @@ const verM = fs.readFileSync(__dirname + "/version.js", "utf8").match(/v:\s*"(\d
 const curV = verM ? verM[1] : "";
 ok("三个入口 HTML 全量当前版本（无旧版残留引用）", curV !== "" && ["index.html", "workbench.html", "fabric/index.html"].every(h => {
   const s = fs.readFileSync(__dirname + "/" + h, "utf8");
-  return s.indexOf("?v=" + curV) >= 0 && s.indexOf("1.14.0") < 0 && s.indexOf("1.15.0") < 0 && s.indexOf("1.16.0") < 0 && s.indexOf("1.17.0") < 0 && s.indexOf("1.18.0") < 0 && s.indexOf("1.19.0") < 0 && s.indexOf("1.20.0") < 0 && s.indexOf("1.21.0") < 0 && s.indexOf("1.22.0") < 0 && s.indexOf("1.23.0") < 0 && s.indexOf("1.24.0") < 0 && s.indexOf("1.25.0") < 0 && s.indexOf("1.26.0") < 0 && s.indexOf("1.27.0") < 0 && s.indexOf("1.28.0") < 0 && s.indexOf("1.28.1") < 0 && s.indexOf("1.28.2") < 0 && s.indexOf("1.28.3") < 0 && s.indexOf("1.28.4") < 0 && s.indexOf("1.29.0") < 0 && s.indexOf("1.30.0") < 0 && s.indexOf("1.31.0") < 0 && s.indexOf("1.32.0") < 0 && s.indexOf("1.32.1") < 0 && s.indexOf("1.33.0") < 0 && s.indexOf("1.34.0") < 0;
+  return s.indexOf("?v=" + curV) >= 0 && s.indexOf("1.14.0") < 0 && s.indexOf("1.15.0") < 0 && s.indexOf("1.16.0") < 0 && s.indexOf("1.17.0") < 0 && s.indexOf("1.18.0") < 0 && s.indexOf("1.19.0") < 0 && s.indexOf("1.20.0") < 0 && s.indexOf("1.21.0") < 0 && s.indexOf("1.22.0") < 0 && s.indexOf("1.23.0") < 0 && s.indexOf("1.24.0") < 0 && s.indexOf("1.25.0") < 0 && s.indexOf("1.26.0") < 0 && s.indexOf("1.27.0") < 0 && s.indexOf("1.28.0") < 0 && s.indexOf("1.28.1") < 0 && s.indexOf("1.28.2") < 0 && s.indexOf("1.28.3") < 0 && s.indexOf("1.28.4") < 0 && s.indexOf("1.29.0") < 0 && s.indexOf("1.30.0") < 0 && s.indexOf("1.31.0") < 0 && s.indexOf("1.32.0") < 0 && s.indexOf("1.32.1") < 0 && s.indexOf("1.33.0") < 0 && s.indexOf("1.34.0") < 0 && s.indexOf("1.35.0") < 0;
 }), curV);
 
 console.log("\n[19] 业务线选择入口（v1.16.0）：先选线，再进工作台");

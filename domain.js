@@ -217,12 +217,9 @@
       ladderPending: true
     },
 
-    /* 服务端产品线（FC 侧 scope 三线打包机制，2026-10-16 已上线 suitcase/pet/any）
-       serverLineReady=false 期间本域强制不注入团队资料：
-       服务端白名单只认 suitcase/pet/all，面料的 scope 会被打回 "" → 落进 any 包
-       = 行李箱与宠物资料一起灌进面料的脑子。宁可没资料，也不能错资料。 */
+    /* 服务端产品线（FC 侧 scope 四线打包机制，2026-12-14 已部署 fabric 独立隔离包上线） */
     serverLine: "fabric",
-    serverLineReady: false,
+    serverLineReady: true,
 
     authority: "novice", /* 学徒期：无话稿基准、无归属人，AI 只草拟不装经验 */
     skillSet: null, /* 面料域未建技能库：宁可不注入，也不能拿行李箱句式当面料话术 */
