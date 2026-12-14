@@ -166,9 +166,11 @@
            '<div style="margin-top:6px"><button type="button" data-act="start-learn" style="background:#0E5E4A;color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:700">' + btnLabel +
            '</button></div></div>';
        }
+      var isAdmin = !!(window.Auth && Auth.get() && Auth.get().role === "admin");
       return UI.topbar(greet + "，" + escHtml(myName), dStr + " · " + due.length + " 笔跟进待处理，其中 " + overdueCnt + " 笔已逾期", UI.bell + UI.gear) +
         '<div class="kpis stagger">' + kpiHtml + "</div>" +
         learnHtml +
+        (isAdmin ? '<div id="teamOverviewBox"></div>' : "") +
          '<div class="home-row stagger">' +
          (buyers.length
            ? '<div class="card chart-card"><div class="chart-head"><b>近 7 日活跃客户</b><span>合计 ' + U.sum(W.values) + " 人次</span></div>" +
@@ -216,6 +218,67 @@
       if (learnBtn) learnBtn.addEventListener("click", function () { runLearn(learnBtn); });
       var gear = root.querySelector('[data-act="settings"]');
       if (gear) gear.addEventListener("click", function () { App.go("settings"); });
+
+      /* v1.31.0：老板团队总览看板（仅管理员可见；自动适配服务端新版 /admin/team-summary，未部署时平滑降级到 /admin/users） */
+      var teamBox = root.querySelector("#teamOverviewBox");
+      if (teamBox && window.Sync && Sync.enabled()) {
+        function renderTeam(data, isBasic) {
+          if (!teamBox.isConnected) return;
+          var members = (data && data.members) || [];
+          var t = (data && data.totals) || null;
+          var conflicts = (data && data.conflicts) || [];
+          var head = '<div class="tm-head"><span class="tm-title">👑 老板团队总览（' + members.length + ' 人）</span>' +
+            '<button type="button" class="tm-ref" data-act="tm-refresh">↻ 刷新</button></div>';
+          var kpiRow = t ? (
+            '<div class="tm-kpis">' +
+            '<div class="tm-k"><b>' + t.buyers + '</b><span>团队客户</span></div>' +
+            '<div class="tm-k' + (t.waiting > 0 ? ' tm-hot' : '') + '"><b>' + t.waiting + '</b><span>待回复</span></div>' +
+            '<div class="tm-k' + (t.overdue > 0 ? ' tm-warn' : '') + '"><b>' + t.overdue + '</b><span>已逾期</span></div>' +
+            '<div class="tm-k"><b>' + (t.wonAmt > 0 ? ("$" + Math.round(t.wonAmt).toLocaleString("en-US")) : (t.wonMonth + " 单")) + '</b><span>本月成交</span></div>' +
+            '</div>'
+          ) : "";
+          var confHtml = conflicts.length ? (
+            '<div class="tm-conf"><b>⚠ 跨账号撞单预警（' + conflicts.length + ' 个重复号码）</b>' +
+            conflicts.slice(0, 5).map(function (c) {
+              return '<div class="tm-conf-row">' + escHtml(c.wa) + '：' +
+                c.hits.map(function (h) { return escHtml(h.rep + "（" + h.name + "）"); }).join(" / ") + '</div>';
+            }).join("") + '</div>'
+          ) : "";
+          var rows = members.map(function (m) {
+            var meta = isBasic
+              ? ('<span>客户 <b>' + (m.buyers || 0) + '</b></span>')
+              : ('<span>客 <b>' + m.buyers + '</b></span>' +
+                 '<span class="' + (m.waiting > 0 ? 'tm-b-hot' : '') + '">待回 <b>' + m.waiting + '</b></span>' +
+                 '<span class="' + (m.overdue > 0 ? 'tm-b-warn' : '') + '">逾期 <b>' + m.overdue + '</b></span>' +
+                 '<span>成 <b>' + (m.wonAmt > 0 ? ("$" + Math.round(m.wonAmt).toLocaleString("en-US")) : m.wonMonth) + '</b></span>');
+            return '<div class="tm-row' + (m.disabled ? ' tm-dis' : '') + '">' +
+              '<div class="tm-who"><b>' + escHtml(m.name) + '</b>' +
+              (m.role === "admin" ? '<span class="tm-tag">管</span>' : '') +
+              (m.disabled ? '<span class="tm-tag tm-tag-dis">停用</span>' : '') + '</div>' +
+              '<div class="tm-nums">' + meta + '</div></div>';
+          }).join("") || '<div class="empty" style="padding:10px 0">暂无团队成员数据</div>';
+          var note = isBasic ? '<div class="tm-note">当前显示基础成员数；服务端更新后将自动展示待回复、逾期跟进与跨账号撞单预警</div>' : '';
+          teamBox.innerHTML = '<div class="card tm-card">' + head + kpiRow + confHtml + '<div class="tm-list">' + rows + '</div>' + note + '</div>';
+          var rbtn = teamBox.querySelector('[data-act="tm-refresh"]');
+          if (rbtn) rbtn.addEventListener("click", function () { loadTeam(true); });
+        }
+        function loadTeam(forceToast) {
+          teamBox.innerHTML = '<div class="card tm-card"><div class="tm-head"><span class="tm-title">👑 老板团队总览</span><span class="tm-note" style="margin:0">加载中…</span></div></div>';
+          Sync.adminTeamSummary().then(function (j) {
+            renderTeam(j, false);
+            if (forceToast) App.toast("团队总览已刷新");
+          }).catch(function () {
+            Sync.adminUsers().then(function (u) {
+              var list = (u && u.users) || [];
+              renderTeam({ members: list }, true);
+              if (forceToast) App.toast("团队名单已刷新");
+            }).catch(function () {
+              if (teamBox.isConnected) teamBox.innerHTML = "";
+            });
+          });
+        }
+        loadTeam(false);
+      }
     }
   };
 })();

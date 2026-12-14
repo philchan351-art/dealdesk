@@ -148,6 +148,10 @@
       if (!this.enabled()) return Promise.reject(new Error("会话已失效，请重新登录"));
       return fetch(url("/admin/users"), { headers: headers() }).then(function (r) { return wrap(r); });
     },
+    adminTeamSummary: function () {
+      if (!this.enabled()) return Promise.reject(new Error("会话已失效，请重新登录"));
+      return fetch(url("/admin/team-summary"), { headers: headers() }).then(function (r) { return wrap(r); });
+    },
     adminResetPassword: function (name, password) {
       if (!this.enabled()) return Promise.reject(new Error("会话已失效，请重新登录"));
       return fetch(url("/admin/user/reset-password"), {
