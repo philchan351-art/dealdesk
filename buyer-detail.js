@@ -353,6 +353,13 @@
          "</div>" +
         importHtml +
         '<button class="wa-qpaste" data-act="quick-paste" type="button">📋 粘贴刚复制的客户消息 · 秒翻中文 + 出招</button>' +
+        (function () {
+          var hc = (b.messages || []).filter(function (m) { return m.from === "me" && m.status === "handed"; }).length;
+          if (!hc) return "";
+          return '<div class="handed-top" id="handedTopBar">' +
+            '<span>📤 有 <b>' + hc + '</b> 条已预填到 WhatsApp，发出去了吗？</span>' +
+            '<button type="button" class="ht-btn" data-act="confirm-all-sent">✓ 一键已发</button></div>';
+        })() +
         '<div class="wa-msgs zh-on" id="waMsgs">' + msgHtml + "</div>" +
         (pendingFuBar && pendingFuBar.buyerId === b.id && (Date.now() - pendingFuBar.ts < 90000)
           ? '<div class="fu-quickbar" id="fuQuickBar">' +
@@ -376,26 +383,37 @@
             /* 2026-10-18（Phil 精简三指令）：语言框并入标题行；方式①意图框变大+写完自动扩充（无按钮）；
                方式②一行标题「AI 代写 · 语言」+重新生成按钮；谈单诊断行/已存时间/说明小字全删 */
             langCard(b) +
-            '<div class="mode-card mode-a" style="margin:0 16px 10px">' +
-            '<div class="mode-head"><span class="mode-badge a">①</span>' +
-            '<div class="mode-tt"><b>自己写中文 · AI 自动扩充</b></div>' +
-            '<div class="mt-row mt-row-inline"><button class="mt-btn active" data-mt="expand">按意图扩充</button><button class="mt-btn" data-mt="direct">逐句直译</button></div></div>' +
-           '<textarea id="msgInput" rows="3" placeholder="写大概意图（写完自动扩充），或按住下面🎤说话"></textarea>' +
-             '<button class="mic-btn" id="micBtn" type="button">🎤 按一下说话</button>' +
-             '<div class="mic-note">语音→文字 · 只转写、不存任何录音</div>' +
-             '<div id="pendWrap"></div>' +
-            "</div>" +
-          '<div class="mode-card mode-b" style="margin:0 16px 10px">' +
-          '<div class="mode-head"><span class="mode-badge b">②</span>' +
-           '<span class="mode-b-tt">AI 代写 · <b id="suggLang">' + escHtml((window.Prompts && Prompts.langOf) ? Prompts.langOf(b) : "英语") + "</b></span>" +
-            '<button class="regen" data-act="regen">' + (b.aiSuggests ? "✦ 重新生成" : "✦ 生成 3 条") + "</button></div>" +
-           '<div id="suggWrap">' + suggHtml + "</div>" +
-           "</div>" +
+            (function () {
+              var rt = "b";
+              try { rt = localStorage.getItem("dd_reply_tab_v1") || "b"; } catch (e) {}
+              if (rt !== "a" && rt !== "b") rt = "b";
+              return '<div class="reply-tabs" id="replyTabs">' +
+                '<button type="button" class="rtab' + (rt === "b" ? " on" : "") + '" data-rt="b">② AI 代写 3 条</button>' +
+                '<button type="button" class="rtab' + (rt === "a" ? " on" : "") + '" data-rt="a">① 自己写中文扩充</button>' +
+                '</div>' +
+                '<div class="mode-card mode-a" id="modeBoxA" style="margin:0 16px 10px' + (rt === "a" ? "" : ";display:none") + '">' +
+                '<div class="mode-head"><span class="mode-badge a">①</span>' +
+                '<div class="mode-tt"><b>自己写中文 · AI 自动扩充</b></div>' +
+                '<div class="mt-row mt-row-inline"><button class="mt-btn active" data-mt="expand">按意图扩充</button><button class="mt-btn" data-mt="direct">逐句直译</button></div></div>' +
+                '<textarea id="msgInput" rows="3" placeholder="写大概意图（写完自动扩充），或按住下面🎤说话"></textarea>' +
+                '<button class="mic-btn" id="micBtn" type="button">🎤 按一下说话</button>' +
+                '<div class="mic-note">语音→文字 · 只转写、不存任何录音</div>' +
+                '<div id="pendWrap"></div>' +
+                "</div>" +
+                '<div class="mode-card mode-b" id="modeBoxB" style="margin:0 16px 10px' + (rt === "b" ? "" : ";display:none") + '">' +
+                '<div class="mode-head"><span class="mode-badge b">②</span>' +
+                '<span class="mode-b-tt">AI 代写 · <b id="suggLang">' + escHtml((window.Prompts && Prompts.langOf) ? Prompts.langOf(b) : "英语") + "</b></span>" +
+                '<button class="regen" data-act="regen">' + (b.aiSuggests ? "✦ 重新生成" : "✦ 生成 3 条") + "</button></div>" +
+                '<div id="suggWrap">' + suggHtml + "</div>" +
+                "</div>";
+            })() +
          remindHtml(b) +
-         profileHtml(b) +
-         ctxHtml +
-         memoryHtml +
-         compareHtml(b) +
+         (function () {
+           var extra = profileHtml(b) + ctxHtml + memoryHtml + compareHtml(b);
+           if (!extra) return "";
+           var cntTxt = (ctx.length ? ("已沉淀 " + ctx.length + " 项") : "查看背景");
+           return '<details class="fold-extra"><summary class="fold-extra-hd"><span>📂 客户沉淀档案 · 长期记忆 · 国家画像</span><b>' + cntTxt + ' ▾</b></summary><div class="fold-extra-body">' + extra + '</div></details>';
+         })() +
          "</div>";
      },
 
@@ -408,6 +426,40 @@
       if (back) back.addEventListener("click", function () { App.go("buyers"); });
       var fuBtn = root.querySelector('[data-act="fu"]');
       if (fuBtn) fuBtn.addEventListener("click", function () { App.go("followup", "new/" + b.id); });
+
+      /* v1.36.0：方式①/② 二选一页签切换（记住上次偏好，手机省半屏高度） */
+      var rTabs = root.querySelector("#replyTabs");
+      if (rTabs) rTabs.addEventListener("click", function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest("[data-rt]") : null;
+        if (!btn) return;
+        var rt = btn.getAttribute("data-rt");
+        try { localStorage.setItem("dd_reply_tab_v1", rt); } catch (e2) {}
+        rTabs.querySelectorAll(".rtab").forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-rt") === rt); });
+        var boxA = root.querySelector("#modeBoxA");
+        var boxB = root.querySelector("#modeBoxB");
+        if (boxA) boxA.style.display = rt === "a" ? "" : "none";
+        if (boxB) boxB.style.display = rt === "b" ? "" : "none";
+      });
+
+      /* v1.36.0：切回 App 防忘点「✓ 一键已发」快捷确认条 */
+      var confAllBtn = root.querySelector('[data-act="confirm-all-sent"]');
+      if (confAllBtn) confAllBtn.addEventListener("click", function () {
+        var n = 0;
+        (b.messages || []).forEach(function (m) {
+          if (m && m.from === "me" && m.status === "handed") {
+            m.status = "sent";
+            m.sentAt = new Date().toISOString();
+            AIevt(b, "confirmed", { text: m.text, stage: b.stage });
+            n++;
+          }
+        });
+        if (n > 0) {
+          pendingFuBar = { buyerId: b.id, ts: Date.now() };
+          if (window.Store) Store.commit();
+          App.toast("✓ 已确认 " + n + " 条消息已发送（已计入 AI 学习）");
+          App.refresh();
+        }
+      });
 
       var langSel = root.querySelector("#langSel");
         /* 成交 / 流失标记（学习层的结果标签）
