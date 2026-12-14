@@ -18,6 +18,8 @@
     { d: 7, t: "1 周后" }
   ];
 
+  var NEW_PRESETS = ["催报价回复", "跟进样品反馈", "确认 PI / 付款", "发工厂实拍视频"];
+
   function newTaskHtml(preBuyerId) {
     var vb = U.visibleBuyers();
     var hasBuyers = vb.length > 0;
@@ -28,11 +30,15 @@
     var days = NEW_DAYS.map(function (x) {
       return '<button type="button" class="fu-day' + (x.d === 1 ? " active" : "") + '" data-d="' + x.d + '">' + x.t + "</button>";
     }).join("");
+    var presets = NEW_PRESETS.map(function (p) {
+      return '<button type="button" class="fu-preset" data-preset="' + escHtml(p) + '">' + escHtml(p) + "</button>";
+    }).join("");
     return '<div class="card fu-new" id="fuNew"' + (preBuyerId ? "" : ' style="display:none"') + ">" +
       '<div class="fu-new-h">＋ 新建跟进任务<span class="fu-new-x" data-act="fu-new-x" title="收起">✕</span></div>' +
       (hasBuyers
         ? '<label class="fu-new-l">客户</label><select id="fuNewBuyer" class="set-inp">' + opts + "</select>" +
-          '<label class="fu-new-l">要做什么</label><input id="fuNewAction" class="set-inp" maxlength="80" placeholder="如：发工厂视频 / 确认 PI / 寄样品跟踪单号"/>' +
+          '<label class="fu-new-l">要做什么（点选或手输）</label><div class="fu-presets">' + presets + '</div>' +
+          '<input id="fuNewAction" class="set-inp" maxlength="80" placeholder="如：发工厂视频 / 确认 PI / 寄样品跟踪单号"/>' +
           '<label class="fu-new-l">什么时候到</label><div class="fu-days">' + days + "</div>" +
           '<button type="button" class="fu-new-save" data-act="fu-new-save">保存提醒</button>'
         : '<div class="empty" style="padding:10px 0">还没有客户——先去「买家」页建一个，再给他排跟进</div>') +
@@ -59,6 +65,7 @@
               '<span class="fbx">✓</span>' +
               '<div class="fmain"><b>' + escHtml(f.action) + "</b>" +
               '<div class="fsub">' + escHtml(b.name) + " · " + escHtml(Mock.STAGES[b.stage] || "—") + " · " + U.dueLabel(U.followDays(f)).text + "</div></div>" +
+              (!f.done && U.followDays(f) <= 0 ? '<button type="button" class="fsnooze" title="延后 3 天">+3天</button>' : "") +
               '<button class="fgo">去谈</button>' +
               "</div>";
           }).filter(Boolean);
@@ -100,6 +107,12 @@
       var xBtn = newCard && newCard.querySelector('[data-act="fu-new-x"]');
       if (xBtn) xBtn.addEventListener("click", function () { toggleNew(false); });
       if (newCard) {
+        newCard.querySelectorAll(".fu-preset").forEach(function (pb) {
+          pb.addEventListener("click", function () {
+            var inp = root.querySelector("#fuNewAction");
+            if (inp) { inp.value = pb.getAttribute("data-preset") || ""; inp.focus(); }
+          });
+        });
         newCard.querySelectorAll(".fu-day").forEach(function (ch) {
           ch.addEventListener("click", function () {
             newCard.querySelectorAll(".fu-day").forEach(function (c) { c.classList.remove("active"); });
@@ -134,6 +147,17 @@
           if (window.Store) Store.toggleFollowup(f.id, f.done);
           el.classList.toggle("done", f.done);
           App.toast(f.done ? "已标记完成" : "已恢复待办");
+        });
+        var snBtn = el.querySelector(".fsnooze");
+        if (snBtn) snBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var dt = new Date();
+          dt.setDate(dt.getDate() + 3);
+          f.dueDate = dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
+          f.dueIn = 3;
+          if (window.Store) Store.commit();
+          App.toast("已延后 3 天跟进");
+          App.refresh();
         });
         el.querySelector(".fgo").addEventListener("click", function () {
           App.go("buyer", el.dataset.go);

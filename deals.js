@@ -198,7 +198,7 @@
   function render() {
     var all = U.visibleBuyers().filter(function (b) { return b.stage < U.dealOf(b) && !b.outcome; });
     var waitN = all.filter(function (b) { return pri(b) === 0; }).length;
-    var hotN = ((window.Store && Store.domainFollowups) ? Store.domainFollowups() : Mock.followups).filter(function (f) { return U.followDays(f) < 0 && !f.done; }).length;
+    var hotN = ((window.Store && Store.domainFollowups) ? Store.domainFollowups() : Mock.followups).filter(function (f) { return U.followDays(f) < 0 && !f.done && Mock.getBuyer(f.buyerId); }).length;
     var tabs = SORTS.map(function (s) {
       return '<button class="wtab' + (s.k === sort ? " on" : "") + '" data-act="w-sort" data-sort="' + s.k + '">' + s.n + "</button>";
     }).join("");
@@ -262,6 +262,9 @@
             var ju = waLink(b.wa, dr.text);
             if (!ju) { App.toast("这个客户还没存 WhatsApp 号，先去「谈单页 → 记 WhatsApp」"); return; }
             evt(b, "sent", { src: "war", text: dr.text, zh: dr.zh || "", style: dr.style, stage: Mock.STAGES[b.stage] });
+            if (window.Store && Store.addMessage) {
+              Store.addMessage(b.id, dr.text, dr.zh || "", { from: "me", status: "handed", noSave: true });
+            }
             if (b.unread > 0) b.unread = 0;
             b.lastActive = "刚刚";
             Store.commit();

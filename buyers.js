@@ -10,13 +10,14 @@
       return UI.topbar("买家", U.visibleBuyers().length + " 位活跃买家 · " + U.unreadTotal() + " 条未读消息", '<button class="topbar-add" data-act="new">＋ 新增客户</button>') +
         '<div class="search-wrap"><div class="search">' +
         '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg>' +
-        '<input id="buyerSearch" placeholder="搜索买家 / 公司 / 产品"/></div></div>' +
+        '<input id="buyerSearch" placeholder="搜索买家 / 手机号后4位 / 国家 / 产品"/></div></div>' +
         '<div class="chips" id="intentChips">' +
         '<button class="chip active" data-k="all">全部</button>' +
+        '<button class="chip" data-k="unread">待回复</button>' +
         '<button class="chip" data-k="A">A 高意向</button>' +
         '<button class="chip" data-k="B">B 中意向</button>' +
         '<button class="chip" data-k="C">C 低意向</button>' +
-        '<button class="chip" data-k="unread">待回复</button>' +
+        '<button class="chip" data-k="won">已成交</button>' +
         "</div>" +
         '<div class="blist stagger" id="buyerList"></div>';
     },
@@ -79,17 +80,42 @@
         if (sub) sub.textContent = U.visibleBuyers().length + " 位活跃买家 · " + U.unreadTotal() + " 条未读消息";
       }
 
+      function updateChipCounts() {
+        var all = U.visibleBuyers();
+        var counts = {
+          all: all.length,
+          unread: all.filter(waitingFor).length,
+          A: all.filter(function (b) { return U.grade(b.intent) === "A"; }).length,
+          B: all.filter(function (b) { return U.grade(b.intent) === "B"; }).length,
+          C: all.filter(function (b) { return U.grade(b.intent) === "C"; }).length,
+          won: all.filter(function (b) { return b.outcome && b.outcome.status === "won"; }).length
+        };
+        var labels = { all: "全部", unread: "待回复", A: "A 高意向", B: "B 中意向", C: "C 低意向", won: "已成交" };
+        root.querySelectorAll("#intentChips .chip").forEach(function (c) {
+          var k = c.dataset.k;
+          if (labels[k]) c.textContent = labels[k] + (counts[k] ? " (" + counts[k] + ")" : "");
+        });
+      }
+
       function draw(noAnim) {
         if (noAnim && listEl) listEl.classList.remove("stagger");
+        updateChipCounts();
         var q = state.q ? state.q.toLowerCase() : "";
+        var qDigits = q.replace(/\D/g, "");
         var arr = U.visibleBuyers().filter(function (b) {
           if (state.k === "unread") return waitingFor(b);
+          if (state.k === "won") return !!(b.outcome && b.outcome.status === "won");
           if (state.k === "A" || state.k === "B" || state.k === "C") return U.grade(b.intent) === state.k;
           return true;
         });
         if (q) {
           arr = arr.filter(function (b) {
-            return [b.name, b.company, b.product, b.country].filter(Boolean).join(" ").toLowerCase().indexOf(q) !== -1;
+            var hay = [b.name, b.company, b.product, b.country, b.wa].filter(Boolean).join(" ").toLowerCase();
+            if (hay.indexOf(q) !== -1) return true;
+            if (qDigits.length >= 3 && b.wa) {
+              return String(b.wa).replace(/\D/g, "").indexOf(qDigits) !== -1;
+            }
+            return false;
           });
         }
         /* 2026-10-21（Phil）：自然顺序=对话时间先后（最近活跃在前）；搜索时先按命中层级，层内仍按对话时间 */
