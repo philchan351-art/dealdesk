@@ -1041,8 +1041,10 @@
            '<div class="pi-total" id="piTotal">总计：请填写单价</div>' +
            '<div class="pi-actions">' +
            '<button type="button" class="pi-btn-wa" data-pi="copy-wa">📋 复制英文发 WhatsApp</button>' +
-           '<button type="button" class="pi-btn-pdf" data-pi="pdf">🖨️ 导出正式 PDF</button>' +
-           '</div></div>';
+           '<button type="button" class="pi-btn-pdf" data-pi="pdf">🖼 生成高清报价图 / 分享</button>' +
+           '</div>' +
+           '<div id="piImgPreview" style="margin-top:10px;text-align:center;display:none"></div>' +
+           '</div>';
          document.body.appendChild(bd);
          function gv(id) { var el = bd.querySelector("#" + id); return el ? el.value.trim() : ""; }
          function calcTotal() {
@@ -1100,23 +1102,108 @@
            var c = calcTotal();
            var totStr = c.tot > 0 ? ("USD $" + c.tot.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : "TBD";
            var pStr = c.p > 0 ? ("USD $" + c.p) : "TBD";
-           var w = window.open("", "_blank");
-           if (!w) { App.toast("浏览器拦截了弹窗，请点「复制英文发 WhatsApp」"); return; }
-           w.document.write(
-             '<!doctype html><html><head><meta charset="utf-8"><title>' + escHtml(gv("piNo")) + '</title>' +
-             '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:32px;color:#1a1a1a;max-width:760px;margin:0 auto}h1{font-size:22px;margin:0 0 4px;letter-spacing:.5px}.sub{color:#666;font-size:13px;margin-bottom:24px}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{border:1px solid #d9d9d9;padding:10px 12px;text-align:left;font-size:14px}th{background:#f7f5ef}.tot{font-size:16px;font-weight:700;text-align:right;margin-top:12px}.terms{margin-top:20px;font-size:13px;line-height:1.8;color:#333;background:#fafafa;padding:14px;border-radius:8px}@media print{.noprint{display:none}}</style></head><body>' +
-             '<h1>PROFORMA INVOICE / QUOTATION</h1>' +
-             '<div class="sub">PI No.: <b>' + escHtml(gv("piNo")) + '</b> &nbsp;|&nbsp; Date: ' + nowD.toISOString().slice(0, 10) + ' &nbsp;|&nbsp; Prepared by: ' + escHtml(seller) + '</div>' +
-             '<p><b>To Buyer:</b> ' + escHtml(gv("piBuyer")) + (b.wa ? '<br/><b>WhatsApp:</b> ' + escHtml(b.wa) : '') + '</p>' +
-             '<table><thead><tr><th>Product / Specification</th><th>Quantity</th><th>Unit Price (' + escHtml(gv("piTerm")) + ')</th><th>Amount</th></tr></thead>' +
-             '<tbody><tr><td>' + escHtml(gv("piProd")) + '</td><td>' + escHtml(gv("piQty")) + '</td><td>' + escHtml(pStr) + '</td><td><b>' + escHtml(totStr) + '</b></td></tr></tbody></table>' +
-             '<div class="tot">Total Amount (' + escHtml(gv("piTerm")) + '): ' + escHtml(totStr) + '</div>' +
-             '<div class="terms"><b>Terms & Conditions:</b><br/>• Lead Time: ' + escHtml(gv("piLead")) + '<br/>• Payment Terms: ' + escHtml(gv("piPay")) + '<br/>• Quotation Validity: ' + escHtml(gv("piValid")) + (gv("piNote") ? '<br/>• Remarks: ' + escHtml(gv("piNote")) : '') + '</div>' +
-             '<p class="noprint" style="margin-top:24px;text-align:center"><button onclick="window.print()" style="padding:10px 22px;font-size:15px;border-radius:8px;border:none;background:#1a1a1a;color:#fff;cursor:pointer">🖨️ 保存 PDF / 打印</button></p>' +
-             '</body></html>'
-           );
-           w.document.close();
-           setTimeout(function () { try { w.print(); } catch (e3) {} }, 250);
+           var cv = document.createElement("canvas");
+           cv.width = 1200; cv.height = 1520;
+           var ctx2 = cv.getContext("2d");
+           ctx2.fillStyle = "#FFFFFF";
+           ctx2.fillRect(0, 0, 1200, 1520);
+           ctx2.fillStyle = "#1E2A24";
+           ctx2.fillRect(0, 0, 1200, 180);
+           ctx2.fillStyle = "#EFB530";
+           ctx2.fillRect(0, 180, 1200, 8);
+           ctx2.fillStyle = "#FFFFFF";
+           ctx2.font = "bold 44px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+           ctx2.fillText("PROFORMA INVOICE / QUOTATION", 64, 96);
+           ctx2.fillStyle = "#D4DDD8";
+           ctx2.font = "24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+           ctx2.fillText("PI No.: " + gv("piNo") + "   |   Date: " + nowD.toISOString().slice(0, 10) + "   |   Prepared by: " + seller, 64, 146);
+           function drawWrap(txt, x, y, maxW, lh) {
+             var words = String(txt || "").split(/\s+/), line = "", cy = y;
+             for (var wi = 0; wi < words.length; wi++) {
+               var test = line ? (line + " " + words[wi]) : words[wi];
+               if (ctx2.measureText(test).width > maxW && line) { ctx2.fillText(line, x, cy); line = words[wi]; cy += lh; }
+               else line = test;
+             }
+             if (line) { ctx2.fillText(line, x, cy); cy += lh; }
+             return cy;
+           }
+           ctx2.fillStyle = "#5B645F";
+           ctx2.font = "bold 24px -apple-system, sans-serif";
+           ctx2.fillText("TO BUYER", 64, 248);
+           ctx2.fillStyle = "#1A1A1A";
+           ctx2.font = "bold 30px -apple-system, sans-serif";
+           var yPos = drawWrap(gv("piBuyer"), 64, 290, 1070, 40);
+           if (b.wa) {
+             ctx2.fillStyle = "#4A5550";
+             ctx2.font = "24px -apple-system, sans-serif";
+             ctx2.fillText("WhatsApp: " + b.wa, 64, yPos + 6);
+             yPos += 44;
+           }
+           var ty = Math.max(yPos + 30, 390);
+           ctx2.fillStyle = "#F7F4EC";
+           ctx2.fillRect(64, ty, 1072, 68);
+           ctx2.strokeStyle = "#DCD4C0";
+           ctx2.lineWidth = 2;
+           ctx2.strokeRect(64, ty, 1072, 68);
+           ctx2.fillStyle = "#3A311E";
+           ctx2.font = "bold 24px -apple-system, sans-serif";
+           ctx2.fillText("Product / Specification", 84, ty + 43);
+           ctx2.fillText("Quantity", 560, ty + 43);
+           ctx2.fillText("Unit (" + gv("piTerm") + ")", 745, ty + 43);
+           ctx2.fillText("Amount", 945, ty + 43);
+           var ry = ty + 68;
+           ctx2.strokeRect(64, ry, 1072, 180);
+           ctx2.fillStyle = "#1A1A1A";
+           ctx2.font = "25px -apple-system, sans-serif";
+           drawWrap(gv("piProd"), 84, ry + 50, 450, 36);
+           ctx2.fillText(gv("piQty"), 560, ry + 50);
+           ctx2.fillText(pStr, 745, ry + 50);
+           ctx2.font = "bold 26px -apple-system, sans-serif";
+           ctx2.fillText(totStr, 945, ry + 50);
+           var totY = ry + 245;
+           ctx2.fillStyle = "#128A5F";
+           ctx2.font = "bold 36px -apple-system, sans-serif";
+           ctx2.textAlign = "right";
+           ctx2.fillText("TOTAL (" + gv("piTerm") + "):  " + totStr, 1136, totY);
+           ctx2.textAlign = "left";
+           var tmY = totY + 60;
+           ctx2.fillStyle = "#FAF8F3";
+           ctx2.fillRect(64, tmY, 1072, 330);
+           ctx2.strokeStyle = "#E8DFC8";
+           ctx2.strokeRect(64, tmY, 1072, 330);
+           ctx2.fillStyle = "#2B1B04";
+           ctx2.font = "bold 26px -apple-system, sans-serif";
+           ctx2.fillText("TERMS & CONDITIONS", 92, tmY + 52);
+           ctx2.fillStyle = "#333333";
+           ctx2.font = "24px -apple-system, sans-serif";
+           var cy2 = tmY + 100;
+           cy2 = drawWrap("• Trade Term: " + gv("piTerm"), 92, cy2, 1010, 38) + 6;
+           cy2 = drawWrap("• Lead Time: " + gv("piLead"), 92, cy2, 1010, 38) + 6;
+           cy2 = drawWrap("• Payment: " + gv("piPay"), 92, cy2, 1010, 38) + 6;
+           cy2 = drawWrap("• Validity: " + gv("piValid"), 92, cy2, 1010, 38) + 6;
+           if (gv("piNote")) drawWrap("• Remarks: " + gv("piNote"), 92, cy2, 1010, 38);
+           ctx2.fillStyle = "#88918C";
+           ctx2.font = "22px -apple-system, sans-serif";
+           ctx2.fillText("Thank you for your business! Please confirm this PI to proceed.", 64, 1455);
+           var fname = (gv("piNo") || "Quotation").replace(/[^a-zA-Z0-9_-]/g, "_") + ".png";
+           var dataUrl = cv.toDataURL("image/png");
+           var prev = bd.querySelector("#piImgPreview");
+           if (prev) {
+             prev.style.display = "";
+             prev.innerHTML =
+               '<div class="set-note" style="margin-bottom:6px;color:#128A5F">✓ 高清报价图已生成（长按图片可保存，或点下方直接下载）</div>' +
+               '<img src="' + dataUrl + '" style="width:100%;border-radius:10px;border:1px solid #E2D9C5"/>' +
+               '<a href="' + dataUrl + '" download="' + escHtml(fname) + '" class="pi-btn-pdf" style="display:inline-block;margin-top:8px;text-decoration:none">⬇ 下载高清报价图 (.png)</a>';
+           }
+           if (cv.toBlob) {
+             cv.toBlob(function (bl) {
+               if (!bl) return;
+               var file = new File([bl], fname, { type: "image/png" });
+               if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                 navigator.share({ files: [file], title: gv("piNo") }).catch(function () {});
+               }
+             }, "image/png");
+           }
          });
        });
 

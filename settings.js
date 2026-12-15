@@ -487,6 +487,7 @@
                    (self ? "" : '<div class="set-actions" style="margin-top:6px;flex-wrap:wrap">' +
                      '<button class="set-btn-inline ghost" data-act="admin-reset" data-name="' + esc(u.name) + '">重置密码</button>' +
                      '<button class="set-btn-inline ghost" data-act="admin-rename" data-name="' + esc(u.name) + '">改名</button>' +
+                     ((u.buyers || 0) > 0 ? '<button class="set-btn-inline ghost" data-act="admin-transfer" data-name="' + esc(u.name) + '" data-buyers="' + (u.buyers || 0) + '">🔄 交接客户</button>' : '') +
                      '<button class="set-btn-inline ' + (u.disabled ? "" : "danger") + '" data-act="admin-disable" data-name="' + esc(u.name) + '" data-en="' + (u.disabled ? "1" : "0") + '">' + (u.disabled ? "启用" : "停用") + "</button>" +
                      '<button class="set-btn-inline danger" data-act="admin-del" data-name="' + esc(u.name) + '" data-buyers="' + (u.buyers || 0) + '">删除</button>' +
                      '<button class="set-btn-inline ghost" data-act="admin-role" data-name="' + esc(u.name) + '" data-role="' + (u.role === "admin" ? "rep" : "admin") + '">' + (u.role === "admin" ? "取消管理员" : "设为管理员") + "</button>" +
@@ -530,6 +531,17 @@
                  App.toast(toAdmin ? "「" + nm + "」已是管理员" : "「" + nm + "」已取消管理员");
                  loadAdmin();
                }).catch(function (err) { App.toast("操作失败：" + err.message); });
+             } else if (t.getAttribute("data-act") === "admin-transfer") {
+               var bcnt = t.getAttribute("data-buyers") || "0";
+               var toNm = prompt("把「" + nm + "」名下的全部 " + bcnt + " 位客户及跟进任务，一键交接给哪位成员？（输入接收人的账号名）");
+               if (!toNm || !toNm.trim()) return;
+               toNm = toNm.trim();
+               if (toNm === nm) { App.toast("转出和接收不能是同一个人"); return; }
+               if (!confirm("确定把「" + nm + "」的全部 " + bcnt + " 位客户（含聊天记录与未完成跟进）完整过户给「" + toNm + "」？\n交接后「" + nm + "」名下客户将清空，接收人下次打开自动同步到位。")) return;
+               Sync.adminTransfer(nm, toNm).then(function (res) {
+                 App.toast("已交接 " + (res.buyersMoved || 0) + " 位客户、" + (res.followupsMoved || 0) + " 条跟进给「" + toNm + "」");
+                 loadAdmin();
+               }).catch(function (err) { App.toast("交接失败：" + err.message); });
              } else if (t.getAttribute("data-act") === "admin-rename") {
                /* 2026-10-15：登录账号改名（密码与全部客户数据保留），对方旧会话失效 */
                var nn = prompt("把「" + nm + "」的登录账号名改成（1-20 字；密码和全部数据保持不变）：");

@@ -189,6 +189,12 @@
         method: "POST", headers: headers(), body: JSON.stringify({ name: name })
       }).then(function (r) { return wrap(r); });
     },
+    adminTransfer: function (from, to) {
+      if (!this.enabled()) return Promise.reject(new Error("会话已失效，请重新登录"));
+      return fetch(url("/admin/user/transfer"), {
+        method: "POST", headers: headers(), body: JSON.stringify({ from: from, to: to })
+      }).then(function (r) { return wrap(r); });
+    },
     /* ===== 2026-10-15 P0（S1）：数据恢复（管理员）：异常备份 + 每日快照，受控恢复 ===== */
     adminRecovery: function () {
       if (!this.enabled()) return Promise.reject(new Error("会话已失效，请重新登录"));

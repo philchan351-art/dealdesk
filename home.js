@@ -302,14 +302,18 @@
               : ('<span>客 <b>' + m.buyers + '</b></span>' +
                  '<span class="' + (m.waiting > 0 ? 'tm-b-hot' : '') + '">待回 <b>' + m.waiting + '</b></span>' +
                  '<span class="' + (m.overdue > 0 ? 'tm-b-warn' : '') + '">逾期 <b>' + m.overdue + '</b></span>' +
-                 '<span>成 <b>' + (m.wonAmt > 0 ? ("$" + Math.round(m.wonAmt).toLocaleString("en-US")) : m.wonMonth) + '</b></span>');
+                 '<span>成 <b>' + (m.wonAmt > 0 ? ("$" + Math.round(m.wonAmt).toLocaleString("en-US")) : m.wonMonth) + '</b></span>' +
+                 (m.aiToday != null ? '<span>AI <b>' + m.aiToday + '/' + (m.aiMonth || 0) + '</b></span>' : ''));
             return '<div class="tm-row' + (m.disabled ? ' tm-dis' : '') + '">' +
               '<div class="tm-who"><b>' + escHtml(m.name) + '</b>' +
               (m.role === "admin" ? '<span class="tm-tag">管</span>' : '') +
               (m.disabled ? '<span class="tm-tag tm-tag-dis">停用</span>' : '') + '</div>' +
               '<div class="tm-nums">' + meta + '</div></div>';
           }).join("") || '<div class="empty" style="padding:10px 0">暂无团队成员数据</div>';
-          var note = isBasic ? '<div class="tm-note">当前显示基础成员数；服务端更新后将自动展示待回复、逾期跟进与跨账号撞单预警</div>' : '';
+          var aiLine = (!isBasic && t && t.aiToday != null)
+            ? '<div class="tm-note">AI 用量（今日/本月）：全员 <b>' + t.aiToday + '</b> / <b>' + (t.aiMonth || 0) + '</b> 次' + (data.dailyLimit ? (' · 单人日上限 ' + data.dailyLimit + ' 次') : '') + '</div>'
+            : '';
+          var note = isBasic ? '<div class="tm-note">当前显示基础成员数；服务端更新后将自动展示待回复、逾期跟进与跨账号撞单预警</div>' : aiLine;
           teamBox.innerHTML = '<div class="card tm-card">' + head + kpiRow + confHtml + '<div class="tm-list">' + rows + '</div>' + note + '</div>';
           var rbtn = teamBox.querySelector('[data-act="tm-refresh"]');
           if (rbtn) rbtn.addEventListener("click", function () { loadTeam(true); });
